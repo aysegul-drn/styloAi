@@ -33,7 +33,7 @@ paths:
     post:
       tags: [auth]
       operationId: registerUser
-      summary: Register user with KVKK and 18+ consent
+      summary: Register user with KVKK consents and 18+ confirmation
       requestBody:
         required: true
         content:
@@ -75,7 +75,7 @@ paths:
     post:
       tags: [auth]
       operationId: refreshAccessToken
-      summary: Refresh access token
+      summary: Rotate refresh token with reuse detection
       requestBody:
         required: true
         content:
@@ -89,6 +89,120 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthTokenResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logoutSession
+      summary: Revoke current refresh token family
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRefreshRequest"
+      responses:
+        "204":
+          description: Logged out
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [auth]
+      operationId: logoutAllSessions
+      summary: Revoke all active refresh tokens for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: All sessions revoked
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/otp/send:
+    post:
+      tags: [auth]
+      operationId: sendOtp
+      summary: Send 6-digit OTP via SMS/console (enumeration-safe)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpSendRequest"
+      responses:
+        "200":
+          description: OTP dispatch accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/otp/verify:
+    post:
+      tags: [auth]
+      operationId: verifyOtp
+      summary: Verify 6-digit OTP within 5 minutes and 3 attempts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpVerifyRequest"
+      responses:
+        "200":
+          description: OTP verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      summary: Request password reset OTP/code (enumeration-safe)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordForgotRequest"
+      responses:
+        "200":
+          description: Reset instructions dispatched if account exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Reset password with 6-digit OTP code and revoke active sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "200":
+          description: Password updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -111,12 +225,63 @@ paths:
     delete:
       tags: [users]
       operationId: deleteCurrentUser
-      summary: Permanently delete user account and biometric/photo data
+      summary: Permanently delete user account and all associated data
       security:
         - bearerAuth: []
       responses:
         "204":
           description: Account deleted
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/me/data:
+    delete:
+      tags: [users]
+      operationId: deleteCurrentUserData
+      summary: Delete user personal/optional data while keeping login account
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: User personal data deleted
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/me/consents:
+    get:
+      tags: [users]
+      operationId: listUserConsents
+      summary: List current user's versioned KVKK consents
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User consents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentListResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    patch:
+      tags: [users]
+      operationId: updateUserConsent
+      summary: Grant or revoke a versioned KVKK consent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentUpdateRequest"
+      responses:
+        "200":
+          description: Updated consent state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentItem"
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -408,22 +573,101 @@ components:
           type: string
           example: 0.1.0
 
+    ConsentType:
+      type: string
+      enum:
+        - kvkk_aydinlatma
+        - acik_riza_foto
+        - yurtdisi_aktarim_ai
+        - pazarlama
+
+    ConsentInput:
+      type: object
+      required: [type, version, granted]
+      properties:
+        type:
+          $ref: "#/components/schemas/ConsentType"
+        version:
+          type: string
+          example: v1.0
+        granted:
+          type: boolean
+
+    ConsentItem:
+      type: object
+      required: [type, version, active, granted_at]
+      properties:
+        type:
+          $ref: "#/components/schemas/ConsentType"
+        version:
+          type: string
+        active:
+          type: boolean
+        granted_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ConsentListResponse:
+      type: object
+      required: [consents]
+      properties:
+        consents:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentItem"
+
+    ConsentUpdateRequest:
+      type: object
+      required: [type, version, granted]
+      properties:
+        type:
+          $ref: "#/components/schemas/ConsentType"
+        version:
+          type: string
+          example: v1.0
+        granted:
+          type: boolean
+
     AuthRegisterRequest:
       type: object
-      required: [email, password, is_adult_confirmed, kvkk_consent, cross_border_ai_consent]
+      required: [first_name, last_name, email, password, is_adult_confirmed, consents]
       properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
         email:
           type: string
           format: email
+        phone:
+          type: string
+          nullable: true
+          example: "+905551112233"
         password:
           type: string
           minLength: 8
+          maxLength: 128
+        birth_year:
+          type: integer
+          nullable: true
+          minimum: 1900
         is_adult_confirmed:
           type: boolean
-        kvkk_consent:
-          type: boolean
-        cross_border_ai_consent:
-          type: boolean
+        device_id:
+          type: string
+          default: android-default
+        consents:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentInput"
 
     AuthLoginRequest:
       type: object
@@ -434,6 +678,9 @@ components:
           format: email
         password:
           type: string
+        device_id:
+          type: string
+          default: android-default
 
     AuthRefreshRequest:
       type: object
@@ -441,10 +688,71 @@ components:
       properties:
         refresh_token:
           type: string
+        device_id:
+          type: string
+          nullable: true
+
+    OtpSendRequest:
+      type: object
+      required: [target, purpose]
+      properties:
+        target:
+          type: string
+          description: Phone number (+90...) or email address
+        purpose:
+          type: string
+          enum: [phone_verify, login_2fa]
+          default: phone_verify
+
+    OtpVerifyRequest:
+      type: object
+      required: [target, code, purpose]
+      properties:
+        target:
+          type: string
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+        purpose:
+          type: string
+          enum: [phone_verify, login_2fa]
+          default: phone_verify
+
+    PasswordForgotRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    PasswordResetRequest:
+      type: object
+      required: [email, code, new_password]
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    GenericMessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
 
     AuthTokenResponse:
       type: object
-      required: [access_token, refresh_token, token_type]
+      required: [access_token, refresh_token, token_type, expires_in]
       properties:
         access_token:
           type: string
@@ -453,6 +761,9 @@ components:
         token_type:
           type: string
           example: bearer
+        expires_in:
+          type: integer
+          example: 1800
 
     BodyMeasurements:
       type: object
@@ -472,13 +783,24 @@ components:
 
     UserProfile:
       type: object
-      required: [id, email]
+      required: [id, first_name, last_name, email, is_adult_confirmed, phone_verified]
       properties:
         id:
+          type: string
+        first_name:
+          type: string
+        last_name:
           type: string
         email:
           type: string
           format: email
+        birth_year:
+          type: integer
+          nullable: true
+        is_adult_confirmed:
+          type: boolean
+        phone_verified:
+          type: boolean
         measurements:
           $ref: "#/components/schemas/BodyMeasurements"
 

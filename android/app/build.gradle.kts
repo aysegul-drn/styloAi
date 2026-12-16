@@ -19,6 +19,18 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/\"")
+        buildConfigField("String", "SSL_PIN_HOST", "\"api.styloai.app\"")
+        buildConfigField(
+            "String",
+            "SSL_PIN_ACTIVE",
+            "\"sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"",
+        )
+        buildConfigField(
+            "String",
+            "SSL_PIN_BACKUP",
+            "\"sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=\"",
+        )
+        buildConfigField("String", "SSL_PIN_EXPIRATION_ISO", "\"2027-06-30\"")
     }
 
     buildTypes {
@@ -49,6 +61,9 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

@@ -1,0 +1,170 @@
+package com.styloai.app.ui.navigation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.styloai.app.feature.auth.ui.AuthViewModel
+import com.styloai.app.feature.auth.ui.ForgotPasswordScreen
+import com.styloai.app.feature.auth.ui.LoginScreen
+import com.styloai.app.feature.auth.ui.OtpScreen
+import com.styloai.app.feature.auth.ui.RegisterScreen
+import com.styloai.app.feature.settings.ui.SettingsScreen
+import com.styloai.app.feature.settings.ui.SettingsViewModel
+
+object StyloRoutes {
+    const val LOGIN = "login"
+    const val REGISTER = "register"
+    const val OTP = "otp"
+    const val FORGOT_PASSWORD = "forgot_password"
+    const val HOME = "home"
+    const val SETTINGS = "settings"
+}
+
+@Composable
+fun StyloNavHost() {
+    val navController = rememberNavController()
+    val authViewModel: AuthViewModel = hiltViewModel()
+    val startDestination =
+        if (authViewModel.hasActiveSession()) StyloRoutes.HOME else StyloRoutes.LOGIN
+
+    NavHost(navController = navController, startDestination = startDestination) {
+        composable(StyloRoutes.LOGIN) {
+            val state by authViewModel.loginState.collectAsStateWithLifecycle()
+            LoginScreen(
+                state = state,
+                onEmailChange = { v -> authViewModel.updateLoginForm { it.copy(email = v) } },
+                onPasswordChange = { v -> authViewModel.updateLoginForm { it.copy(password = v) } },
+                onLoginClick = authViewModel::submitLogin,
+                onNavigateToRegister = { navController.navigate(StyloRoutes.REGISTER) },
+                onNavigateToForgotPassword = { navController.navigate(StyloRoutes.FORGOT_PASSWORD) },
+                onNavigateToOtp = { navController.navigate(StyloRoutes.OTP) },
+                onLoginSuccess = {
+                    navController.navigate(StyloRoutes.HOME) {
+                        popUpTo(StyloRoutes.LOGIN) { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        composable(StyloRoutes.REGISTER) {
+            val state by authViewModel.registerState.collectAsStateWithLifecycle()
+            RegisterScreen(
+                state = state,
+                onStateChange = authViewModel::updateRegisterForm,
+                onRegisterClick = authViewModel::submitRegister,
+                onNavigateBackToLogin = { navController.popBackStack() },
+                onRegisteredNavigateOtp = {
+                    navController.navigate(StyloRoutes.OTP) {
+                        popUpTo(StyloRoutes.REGISTER) { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        composable(StyloRoutes.OTP) {
+            val state by authViewModel.otpState.collectAsStateWithLifecycle()
+            OtpScreen(
+                state = state,
+                onTargetChange = { v -> authViewModel.updateOtpForm { it.copy(target = v) } },
+                onCodeChange = { v -> authViewModel.updateOtpForm { it.copy(code = v) } },
+                onSendOtpClick = authViewModel::sendOtpCode,
+                onVerifyOtpClick = authViewModel::verifyOtpCode,
+                onSkipOrFinish = {
+                    val destination =
+                        if (authViewModel.hasActiveSession()) StyloRoutes.HOME else StyloRoutes.LOGIN
+                    navController.navigate(destination) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+            )
+        }
+
+        composable(StyloRoutes.FORGOT_PASSWORD) {
+            val state by authViewModel.forgotState.collectAsStateWithLifecycle()
+            ForgotPasswordScreen(
+                state = state,
+                onEmailChange = { v -> authViewModel.updateForgotForm { it.copy(email = v) } },
+                onCodeChange = { v -> authViewModel.updateForgotForm { it.copy(code = v) } },
+                onNewPasswordChange = { v ->
+                    authViewModel.updateForgotForm { it.copy(newPassword = v) }
+                },
+                onRequestCodeClick = authViewModel::requestPasswordReset,
+                onConfirmResetClick = authViewModel::confirmPasswordReset,
+                onBackToLogin = { navController.popBackStack() },
+            )
+        }
+
+        composable(StyloRoutes.HOME) {
+            StyloAuthenticatedHome(
+                onOpenSettings = { navController.navigate(StyloRoutes.SETTINGS) },
+            )
+        }
+
+        composable(StyloRoutes.SETTINGS) {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val state by settingsViewModel.uiState.collectAsStateWithLifecycle()
+            SettingsScreen(
+                state = state,
+                onLoad = settingsViewModel::loadProfileAndConsents,
+                onToggleConsent = settingsViewModel::toggleConsent,
+                onDeletePersonalData = settingsViewModel::deletePersonalData,
+                onDeleteAccount = settingsViewModel::deleteAccount,
+                onLogout = settingsViewModel::logout,
+                onNavigateBack = { navController.popBackStack() },
+                onSessionEnded = {
+                    navController.navigate(StyloRoutes.LOGIN) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun StyloAuthenticatedHome(
+    onOpenSettings: () -> Unit,
+) {
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = "StyloAI",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = "Kişisel stil ve beden uyumu asistanınız hazır.",
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(onClick = onOpenSettings) {
+                Text("Ayarlar ve KVKK Rıza Yönetimi")
+            }
+        }
+    }
+}

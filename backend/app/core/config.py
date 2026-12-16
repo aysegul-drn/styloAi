@@ -18,6 +18,28 @@ class Settings(BaseSettings):
     s3_region: str = "auto"
     s3_presigned_ttl_seconds: int = 900
 
+    jwt_secret_key: str = "dev-only-jwt-secret-change-in-env-min-32-bytes"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 30
+    refresh_token_expire_days: int = 30
+
+    phone_encryption_key: str = ""
+    pii_hmac_secret: str = "dev-only-pii-hmac-secret-change-in-env-32b"
+
+    cors_allowed_origins: str = "http://localhost:3000,http://localhost:8000"
+    sms_provider: str = "console"
+    sms_api_key: str = ""
+    sms_sender_id: str = "STYLOAI"
+
+    login_max_failed_attempts: int = 5
+    account_lockout_minutes: int = 15
+    otp_expire_seconds: int = 300
+    otp_max_attempts: int = 3
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
