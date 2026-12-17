@@ -384,6 +384,7 @@ async def login_user(
 
     user.failed_login_attempts = 0
     user.locked_until = None
+    user.last_login_at = now
     tokens = _issue_session_tokens(
         session,
         user_id=user.id,
@@ -455,13 +456,15 @@ async def refresh_access_token(
     user_res = await session.execute(
         select(User).where(User.id == token_row.user_id, User.deleted_at.is_(None))
     )
-    if user_res.scalar_one_or_none() is None:
+    active_user = user_res.scalar_one_or_none()
+    if active_user is None:
         raise AppError(
             code="UNAUTHORIZED",
             message="Hesap aktif değil.",
             status_code=401,
         )
 
+    active_user.last_login_at = now
     token_row.revoked_at = now
     new_tokens = _issue_session_tokens(
         session,
@@ -714,6 +717,7 @@ async def reset_password(
     user.password_hash = hash_password(payload.new_password)
     user.failed_login_attempts = 0
     user.locked_until = None
+    user.last_login_at = now
 
     await session.execute(
         update(RefreshToken)

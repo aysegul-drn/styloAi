@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.schemas.body import BodyProfileResponse
+
 ConsentTypeLiteral = Literal[
     "kvkk_aydinlatma",
     "acik_riza_foto",
@@ -92,15 +94,6 @@ class GenericMessageResponse(BaseModel):
     message: str
 
 
-class BodyMeasurements(BaseModel):
-    height_cm: float | None = None
-    weight_kg: float | None = None
-    chest_cm: float | None = None
-    waist_cm: float | None = None
-    hip_cm: float | None = None
-    shoulder_cm: float | None = None
-
-
 class UserProfile(BaseModel):
     id: str
     first_name: str
@@ -109,4 +102,5 @@ class UserProfile(BaseModel):
     birth_year: int | None = None
     is_adult_confirmed: bool
     phone_verified: bool
-    measurements: BodyMeasurements | None = None
+    has_body_photo: bool = False
+    body_profile: BodyProfileResponse | None = None

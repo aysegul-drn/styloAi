@@ -285,11 +285,26 @@ paths:
         default:
           $ref: "#/components/responses/StandardError"
 
-  /api/v1/users/me/measurements:
-    patch:
+  /api/v1/users/body-profile:
+    get:
       tags: [users]
-      operationId: updateMeasurements
-      summary: Update body measurements
+      operationId: getBodyProfile
+      summary: Get current user's body measurements and classified body shape
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Body profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyProfileResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    put:
+      tags: [users]
+      operationId: upsertBodyProfile
+      summary: Validate measurements, compute pure body shape type, and save body profile
       security:
         - bearerAuth: []
       requestBody:
@@ -297,31 +312,92 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/BodyMeasurements"
+              $ref: "#/components/schemas/BodyProfileUpsertRequest"
       responses:
         "200":
-          description: Updated user profile
+          description: Upserted body profile
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserProfile"
+                $ref: "#/components/schemas/BodyProfileResponse"
         default:
           $ref: "#/components/responses/StandardError"
 
-  /api/v1/users/me/photos/upload-url:
-    post:
+  /api/v1/users/body-photo:
+    get:
       tags: [users]
-      operationId: createBodyPhotoUploadUrl
-      summary: Generate short-lived private presigned upload URL for full-body photo
+      operationId: getBodyPhotoStatus
+      summary: Get body photo status and 15-minute presigned view URL
       security:
         - bearerAuth: []
       responses:
         "200":
-          description: Presigned upload metadata
+          description: Current body photo status
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PresignedUploadResponse"
+                $ref: "#/components/schemas/BodyPhotoStatusResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    post:
+      tags: [users]
+      operationId: uploadBodyPhoto
+      summary: Validate consent, magic bytes, pose/safety quality, strip EXIF, resize <=1024px, and store encrypted WebP
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Full-body JPEG/PNG/WEBP photo (max 10 MB)
+      responses:
+        "201":
+          description: Body photo processed and stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyPhotoStatusResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    delete:
+      tags: [users]
+      operationId: deleteBodyPhoto
+      summary: Delete body photo from private bucket, clear cache, and purge VTON derivatives
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Body photo, cache, and derivatives purged
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/objects/{object_key}:
+    get:
+      tags: [users]
+      operationId: getPrivateObjectAccess
+      summary: Issue 15-minute presigned download URL after strict owner verification (403 on cross-user access)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: object_key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Owner-verified presigned object URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivateObjectAccessResponse"
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -765,9 +841,72 @@ components:
           type: integer
           example: 1800
 
-    BodyMeasurements:
+    MeasurementUnit:
+      type: string
+      enum: [cm, in]
+
+    BodyShapeType:
+      type: string
+      enum:
+        - hourglass
+        - pear
+        - apple
+        - rectangle
+        - inverted_triangle
+
+    BodyProfileUpsertRequest:
       type: object
+      required: [height_cm, weight_kg, chest_cm, waist_cm, hip_cm, units]
       properties:
+        height_cm:
+          type: number
+          minimum: 120
+          maximum: 230
+        weight_kg:
+          type: number
+          minimum: 30
+          maximum: 250
+        chest_cm:
+          type: number
+          minimum: 55
+          maximum: 180
+        waist_cm:
+          type: number
+          minimum: 45
+          maximum: 170
+        hip_cm:
+          type: number
+          minimum: 55
+          maximum: 190
+        shoulder_cm:
+          type: number
+          nullable: true
+          minimum: 28
+          maximum: 75
+        inseam_cm:
+          type: number
+          nullable: true
+          minimum: 50
+          maximum: 120
+        units:
+          $ref: "#/components/schemas/MeasurementUnit"
+
+    BodyProfileResponse:
+      type: object
+      required:
+        - user_id
+        - height_cm
+        - weight_kg
+        - chest_cm
+        - waist_cm
+        - hip_cm
+        - body_shape_type
+        - body_shape_label_tr
+        - units
+        - updated_at
+      properties:
+        user_id:
+          type: string
         height_cm:
           type: number
         weight_kg:
@@ -780,6 +919,65 @@ components:
           type: number
         shoulder_cm:
           type: number
+          nullable: true
+        inseam_cm:
+          type: number
+          nullable: true
+        body_shape_type:
+          $ref: "#/components/schemas/BodyShapeType"
+        body_shape_label_tr:
+          type: string
+          example: Kum Saati
+        units:
+          $ref: "#/components/schemas/MeasurementUnit"
+        updated_at:
+          type: string
+          format: date-time
+
+    BodyPhotoStatusResponse:
+      type: object
+      required: [has_photo, status]
+      properties:
+        has_photo:
+          type: boolean
+        status:
+          type: string
+          enum: [none, ready, consent_required]
+        object_key:
+          type: string
+          nullable: true
+          example: u/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/4a8f1c9d2e7b6a1f.webp
+        presigned_url:
+          type: string
+          format: uri
+          nullable: true
+        expires_in_seconds:
+          type: integer
+          nullable: true
+          example: 900
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    PrivateObjectAccessResponse:
+      type: object
+      required: [object_key, presigned_url, expires_in_seconds]
+      properties:
+        object_key:
+          type: string
+        presigned_url:
+          type: string
+          format: uri
+        expires_in_seconds:
+          type: integer
+          example: 900
 
     UserProfile:
       type: object
@@ -801,21 +999,11 @@ components:
           type: boolean
         phone_verified:
           type: boolean
-        measurements:
-          $ref: "#/components/schemas/BodyMeasurements"
-
-    PresignedUploadResponse:
-      type: object
-      required: [object_key, upload_url, expires_in_seconds]
-      properties:
-        object_key:
-          type: string
-        upload_url:
-          type: string
-          format: uri
-        expires_in_seconds:
-          type: integer
-          example: 900
+        has_body_photo:
+          type: boolean
+          default: false
+        body_profile:
+          $ref: "#/components/schemas/BodyProfileResponse"
 
     ProductResolveRequest:
       type: object

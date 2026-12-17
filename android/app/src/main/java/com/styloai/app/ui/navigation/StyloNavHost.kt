@@ -25,6 +25,9 @@ import com.styloai.app.feature.auth.ui.ForgotPasswordScreen
 import com.styloai.app.feature.auth.ui.LoginScreen
 import com.styloai.app.feature.auth.ui.OtpScreen
 import com.styloai.app.feature.auth.ui.RegisterScreen
+import com.styloai.app.feature.profile.ui.BodyPhotoScreen
+import com.styloai.app.feature.profile.ui.BodyProfileViewModel
+import com.styloai.app.feature.profile.ui.MeasurementStepperScreen
 import com.styloai.app.feature.settings.ui.SettingsScreen
 import com.styloai.app.feature.settings.ui.SettingsViewModel
 
@@ -34,6 +37,8 @@ object StyloRoutes {
     const val OTP = "otp"
     const val FORGOT_PASSWORD = "forgot_password"
     const val HOME = "home"
+    const val BODY_PROFILE = "body_profile"
+    const val BODY_PHOTO = "body_photo"
     const val SETTINGS = "settings"
 }
 
@@ -113,7 +118,42 @@ fun StyloNavHost() {
 
         composable(StyloRoutes.HOME) {
             StyloAuthenticatedHome(
+                onOpenBodyProfile = { navController.navigate(StyloRoutes.BODY_PROFILE) },
+                onOpenBodyPhoto = { navController.navigate(StyloRoutes.BODY_PHOTO) },
                 onOpenSettings = { navController.navigate(StyloRoutes.SETTINGS) },
+            )
+        }
+
+        composable(StyloRoutes.BODY_PROFILE) {
+            val profileViewModel: BodyProfileViewModel = hiltViewModel()
+            val state by profileViewModel.uiState.collectAsStateWithLifecycle()
+            MeasurementStepperScreen(
+                state = state,
+                onLoad = profileViewModel::loadInitialData,
+                onSelectUnit = profileViewModel::selectUnit,
+                onFocusGuidePoint = profileViewModel::focusGuidePoint,
+                onUpdateForm = profileViewModel::updateForm,
+                onNextStep = profileViewModel::nextStep,
+                onPreviousStep = profileViewModel::previousStep,
+                onSubmit = profileViewModel::submitMeasurements,
+                onNavigateToPhoto = { navController.navigate(StyloRoutes.BODY_PHOTO) },
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(StyloRoutes.BODY_PHOTO) {
+            val profileViewModel: BodyProfileViewModel = hiltViewModel()
+            val state by profileViewModel.uiState.collectAsStateWithLifecycle()
+            BodyPhotoScreen(
+                state = state,
+                onLoad = profileViewModel::loadInitialData,
+                onOpenCameraGuide = profileViewModel::setCameraGuideOpen,
+                onStagePhoto = profileViewModel::stagePhotoForPreview,
+                onCancelPendingPhoto = profileViewModel::cancelPendingPhoto,
+                onConfirmUploadPhoto = profileViewModel::confirmAndUploadPendingPhoto,
+                onDeletePhoto = profileViewModel::deleteCurrentPhoto,
+                onOpenSettingsForConsent = { navController.navigate(StyloRoutes.SETTINGS) },
+                onNavigateBack = { navController.popBackStack() },
             )
         }
 
@@ -140,6 +180,8 @@ fun StyloNavHost() {
 
 @Composable
 private fun StyloAuthenticatedHome(
+    onOpenBodyProfile: () -> Unit,
+    onOpenBodyPhoto: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -162,6 +204,14 @@ private fun StyloAuthenticatedHome(
                 modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(modifier = Modifier.height(24.dp))
+            Button(onClick = onOpenBodyProfile) {
+                Text("Ölçü Profili ve Vücut Analizi")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(onClick = onOpenBodyPhoto) {
+                Text("Tam Boy Fotoğraf Yönetimi")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onOpenSettings) {
                 Text("Ayarlar ve KVKK Rıza Yönetimi")
             }

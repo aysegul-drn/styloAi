@@ -17,6 +17,14 @@ class Settings(BaseSettings):
     s3_bucket_name: str = "styloai-private"
     s3_region: str = "auto"
     s3_presigned_ttl_seconds: int = 900
+    s3_sse_mode: str = "AES256"
+    storage_backend: str = "memory"
+
+    body_photo_max_bytes: int = 10 * 1024 * 1024
+    body_photo_max_dimension: int = 1024
+    photo_retention_inactive_days: int = 365
+    enable_retention_scheduler: bool = False
+    retention_sweep_interval_seconds: int = 86400
 
     jwt_secret_key: str = "dev-only-jwt-secret-change-in-env-min-32-bytes"
     jwt_algorithm: str = "HS256"
