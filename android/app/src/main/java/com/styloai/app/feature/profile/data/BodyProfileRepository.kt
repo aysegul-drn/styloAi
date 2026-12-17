@@ -50,21 +50,21 @@ class BodyProfileRepository @Inject constructor(
     ): ApiResult<BodyPhotoStatusResponseDto> {
         if (imageBytes.isEmpty()) {
             return ApiResult.Failure(
-                ApiError.Http(
-                    statusCode = 400,
+                ApiError(
                     code = "EMPTY_PHOTO_FILE",
                     message = "Seçilen fotoğraf okunamadı.",
                     requestId = null,
+                    httpStatus = 400,
                 ),
             )
         }
         if (imageBytes.size > MAX_UPLOAD_BYTES) {
             return ApiResult.Failure(
-                ApiError.Http(
-                    statusCode = 413,
+                ApiError(
                     code = "PHOTO_TOO_LARGE",
                     message = "Fotoğraf boyutu en fazla 10 MB olabilir.",
                     requestId = null,
+                    httpStatus = 413,
                 ),
             )
         }

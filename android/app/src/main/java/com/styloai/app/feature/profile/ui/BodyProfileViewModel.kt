@@ -2,7 +2,6 @@ package com.styloai.app.feature.profile.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.styloai.app.core.network.ApiError
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.profile.data.BodyPhotoStatusResponseDto
 import com.styloai.app.feature.profile.data.BodyProfileGateway
@@ -101,7 +100,7 @@ class BodyProfileViewModel @Inject constructor(
                     )
                 } else if (profileResult is ApiResult.Failure) {
                     val err = profileResult.error
-                    if (err !is ApiError.Http || err.statusCode != 404) {
+                    if (err.httpStatus != 404 && err.code != "BODY_PROFILE_NOT_FOUND") {
                         next = next.copy(errorMessage = err.message)
                     }
                 }
@@ -266,8 +265,9 @@ class BodyProfileViewModel @Inject constructor(
                 }
                 is ApiResult.Failure -> {
                     _uiState.update { state ->
-                        val fallbackBadge = if (result.error is ApiError.Http &&
-                            result.error.statusCode == 403
+                        val fallbackBadge = if (
+                            result.error.httpStatus == 403 ||
+                            result.error.code == "PHOTO_CONSENT_REQUIRED"
                         ) {
                             PhotoLifecycleBadge.CONSENT_REQUIRED
                         } else {

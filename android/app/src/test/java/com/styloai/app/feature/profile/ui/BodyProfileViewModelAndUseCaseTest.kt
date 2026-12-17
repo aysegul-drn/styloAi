@@ -41,11 +41,11 @@ private class FakeBodyProfileGateway : BodyProfileGateway {
             ApiResult.Success(current)
         } else {
             ApiResult.Failure(
-                ApiError.Http(
-                    statusCode = 404,
+                ApiError(
                     code = "BODY_PROFILE_NOT_FOUND",
                     message = "Kayıtlı ölçü profili bulunamadı.",
                     requestId = "req_404",
+                    httpStatus = 404,
                 ),
             )
         }
@@ -83,11 +83,11 @@ private class FakeBodyProfileGateway : BodyProfileGateway {
     ): ApiResult<BodyPhotoStatusResponseDto> {
         if (failUploadWith403) {
             return ApiResult.Failure(
-                ApiError.Http(
-                    statusCode = 403,
+                ApiError(
                     code = "PHOTO_CONSENT_REQUIRED",
                     message = "Tam boy fotoğraf yüklemek için KVKK açık rıza onayı gereklidir.",
                     requestId = "req_403",
+                    httpStatus = 403,
                 ),
             )
         }
