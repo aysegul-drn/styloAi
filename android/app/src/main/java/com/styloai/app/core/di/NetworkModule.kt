@@ -1,0 +1,157 @@
+package com.styloai.app.core.di
+
+import com.squareup.moshi.Moshi
+import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import com.styloai.app.BuildConfig
+import com.styloai.app.core.network.AuthHeaderInterceptor
+import com.styloai.app.core.network.RefreshedTokenPair
+import com.styloai.app.core.network.TokenRefreshAuthenticator
+import com.styloai.app.core.network.TokenRefreshPerformer
+import com.styloai.app.core.security.EncryptedPrefsTokenStorage
+import com.styloai.app.core.security.SslPinningConfig
+import com.styloai.app.core.security.TokenStorage
+import com.styloai.app.feature.auth.data.AuthApiService
+import com.styloai.app.feature.auth.data.AuthGateway
+import com.styloai.app.feature.auth.data.AuthRefreshRequestDto
+import com.styloai.app.feature.auth.data.AuthRepository
+import com.styloai.app.feature.auth.data.RefreshApiService
+import com.styloai.app.feature.profile.data.BodyProfileApiService
+import com.styloai.app.feature.profile.data.BodyProfileGateway
+import com.styloai.app.feature.profile.data.BodyProfileRepository
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import java.time.LocalDate
+import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
+import javax.inject.Singleton
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.moshi.MoshiConverterFactory
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class RefreshClient
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SecurityBindingsModule {
+    @Binds
+    @Singleton
+    abstract fun bindTokenStorage(impl: EncryptedPrefsTokenStorage): TokenStorage
+
+    @Binds
+    @Singleton
+    abstract fun bindAuthGateway(impl: AuthRepository): AuthGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindBodyProfileGateway(impl: BodyProfileRepository): BodyProfileGateway
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkModule {
+
+    @Provides
+    @Singleton
+    fun provideMoshi(): Moshi = Moshi.Builder()
+        .addLast(KotlinJsonAdapterFactory())
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideSslPinningConfig(): SslPinningConfig = SslPinningConfig(
+        host = BuildConfig.SSL_PIN_HOST,
+        activePinSha256 = BuildConfig.SSL_PIN_ACTIVE,
+        backupPinSha256 = BuildConfig.SSL_PIN_BACKUP,
+        expirationDate = LocalDate.parse(BuildConfig.SSL_PIN_EXPIRATION_ISO),
+        isDebugBuild = BuildConfig.DEBUG,
+    )
+
+    @Provides
+    @Singleton
+    @RefreshClient
+    fun provideRefreshOkHttpClient(
+        sslPinningConfig: SslPinningConfig,
+    ): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+        sslPinningConfig.buildCertificatePinner()?.let(builder::certificatePinner)
+        return builder.build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRefreshApiService(
+        @RefreshClient refreshOkHttpClient: OkHttpClient,
+        moshi: Moshi,
+    ): RefreshApiService = Retrofit.Builder()
+        .baseUrl(BuildConfig.API_BASE_URL)
+        .client(refreshOkHttpClient)
+        .addConverterFactory(MoshiConverterFactory.create(moshi))
+        .build()
+        .create(RefreshApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideTokenRefreshAuthenticator(
+        tokenStorage: TokenStorage,
+        refreshApiService: RefreshApiService,
+    ): TokenRefreshAuthenticator {
+        val performer = TokenRefreshPerformer { refreshToken, deviceId ->
+            val response = refreshApiService
+                .refreshBlocking(AuthRefreshRequestDto(refreshToken, deviceId))
+                .execute()
+            val body = response.body()
+            if (response.isSuccessful && body != null) {
+                RefreshedTokenPair(body.accessToken, body.refreshToken)
+            } else {
+                null
+            }
+        }
+        return TokenRefreshAuthenticator(tokenStorage, performer)
+    }
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(
+        authHeaderInterceptor: AuthHeaderInterceptor,
+        tokenRefreshAuthenticator: TokenRefreshAuthenticator,
+        sslPinningConfig: SslPinningConfig,
+    ): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .addInterceptor(authHeaderInterceptor)
+            .authenticator(tokenRefreshAuthenticator)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+        sslPinningConfig.buildCertificatePinner()?.let(builder::certificatePinner)
+        return builder.build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideRetrofit(
+        okHttpClient: OkHttpClient,
+        moshi: Moshi,
+    ): Retrofit = Retrofit.Builder()
+        .baseUrl(BuildConfig.API_BASE_URL)
+        .client(okHttpClient)
+        .addConverterFactory(MoshiConverterFactory.create(moshi))
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideAuthApiService(retrofit: Retrofit): AuthApiService =
+        retrofit.create(AuthApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideBodyProfileApiService(retrofit: Retrofit): BodyProfileApiService =
+        retrofit.create(BodyProfileApiService::class.java)
+}

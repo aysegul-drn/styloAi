@@ -1,0 +1,1126 @@
+openapi: 3.0.3
+info:
+  title: StyloAI API
+  version: 0.1.0
+  description: Contract-first OpenAPI specification for StyloAI backend and Android client.
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+
+tags:
+  - name: health
+  - name: auth
+  - name: users
+  - name: products
+  - name: tryon
+  - name: wardrobe
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Service health check
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: registerUser
+      summary: Register user with KVKK consents and 18+ confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRegisterRequest"
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: loginUser
+      summary: Authenticate user and issue tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthLoginRequest"
+      responses:
+        "200":
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshAccessToken
+      summary: Rotate refresh token with reuse detection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRefreshRequest"
+      responses:
+        "200":
+          description: Refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokenResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logoutSession
+      summary: Revoke current refresh token family
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AuthRefreshRequest"
+      responses:
+        "204":
+          description: Logged out
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/logout-all:
+    post:
+      tags: [auth]
+      operationId: logoutAllSessions
+      summary: Revoke all active refresh tokens for current user
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: All sessions revoked
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/otp/send:
+    post:
+      tags: [auth]
+      operationId: sendOtp
+      summary: Send 6-digit OTP via SMS/console (enumeration-safe)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpSendRequest"
+      responses:
+        "200":
+          description: OTP dispatch accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/otp/verify:
+    post:
+      tags: [auth]
+      operationId: verifyOtp
+      summary: Verify 6-digit OTP within 5 minutes and 3 attempts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OtpVerifyRequest"
+      responses:
+        "200":
+          description: OTP verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/password/forgot:
+    post:
+      tags: [auth]
+      operationId: forgotPassword
+      summary: Request password reset OTP/code (enumeration-safe)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordForgotRequest"
+      responses:
+        "200":
+          description: Reset instructions dispatched if account exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/auth/password/reset:
+    post:
+      tags: [auth]
+      operationId: resetPassword
+      summary: Reset password with 6-digit OTP code and revoke active sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "200":
+          description: Password updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/me:
+    get:
+      tags: [users]
+      operationId: getCurrentUser
+      summary: Get current user profile and measurements
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+        default:
+          $ref: "#/components/responses/StandardError"
+    delete:
+      tags: [users]
+      operationId: deleteCurrentUser
+      summary: Permanently delete user account and all associated data
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Account deleted
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/me/data:
+    delete:
+      tags: [users]
+      operationId: deleteCurrentUserData
+      summary: Delete user personal/optional data while keeping login account
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: User personal data deleted
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/me/consents:
+    get:
+      tags: [users]
+      operationId: listUserConsents
+      summary: List current user's versioned KVKK consents
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: User consents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentListResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    patch:
+      tags: [users]
+      operationId: updateUserConsent
+      summary: Grant or revoke a versioned KVKK consent
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentUpdateRequest"
+      responses:
+        "200":
+          description: Updated consent state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentItem"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/body-profile:
+    get:
+      tags: [users]
+      operationId: getBodyProfile
+      summary: Get current user's body measurements and classified body shape
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Body profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyProfileResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    put:
+      tags: [users]
+      operationId: upsertBodyProfile
+      summary: Validate measurements, compute pure body shape type, and save body profile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BodyProfileUpsertRequest"
+      responses:
+        "200":
+          description: Upserted body profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyProfileResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/body-photo:
+    get:
+      tags: [users]
+      operationId: getBodyPhotoStatus
+      summary: Get body photo status and 15-minute presigned view URL
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Current body photo status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyPhotoStatusResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    post:
+      tags: [users]
+      operationId: uploadBodyPhoto
+      summary: Validate consent, magic bytes, pose/safety quality, strip EXIF, resize <=1024px, and store encrypted WebP
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Full-body JPEG/PNG/WEBP photo (max 10 MB)
+      responses:
+        "201":
+          description: Body photo processed and stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyPhotoStatusResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    delete:
+      tags: [users]
+      operationId: deleteBodyPhoto
+      summary: Delete body photo from private bucket, clear cache, and purge VTON derivatives
+      security:
+        - bearerAuth: []
+      responses:
+        "204":
+          description: Body photo, cache, and derivatives purged
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/users/objects/{object_key}:
+    get:
+      tags: [users]
+      operationId: getPrivateObjectAccess
+      summary: Issue 15-minute presigned download URL after strict owner verification (403 on cross-user access)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: object_key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Owner-verified presigned object URL
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrivateObjectAccessResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/products/resolve:
+    post:
+      tags: [products]
+      operationId: resolveProduct
+      summary: Resolve product attributes and size chart from share link or screenshot
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductResolveRequest"
+      responses:
+        "200":
+          description: Resolved product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductSummary"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/products/{product_id}:
+    get:
+      tags: [products]
+      operationId: getProduct
+      summary: Get resolved product details
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Product summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductSummary"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/products/{product_id}/fit-report:
+    post:
+      tags: [products]
+      operationId: generateFitReport
+      summary: Compute deterministic size recommendation and Turkish fit explanation
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Fit report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FitReportResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/tryon/jobs:
+    post:
+      tags: [tryon]
+      operationId: createTryOnJob
+      summary: Enqueue virtual try-on job
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TryOnJobCreateRequest"
+      responses:
+        "202":
+          description: Job accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TryOnJobStatus"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/tryon/jobs/{job_id}:
+    get:
+      tags: [tryon]
+      operationId: getTryOnJob
+      summary: Get virtual try-on job status and short-lived result URL
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Try-on job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TryOnJobStatus"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/wardrobe/items:
+    get:
+      tags: [wardrobe]
+      operationId: listWardrobeItems
+      summary: List user's digital wardrobe items
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Wardrobe items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WardrobeItem"
+        default:
+          $ref: "#/components/responses/StandardError"
+    post:
+      tags: [wardrobe]
+      operationId: addWardrobeItem
+      summary: Add item to digital wardrobe
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WardrobeItemCreateRequest"
+      responses:
+        "201":
+          description: Created wardrobe item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WardrobeItem"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/wardrobe/items/{item_id}:
+    delete:
+      tags: [wardrobe]
+      operationId: deleteWardrobeItem
+      summary: Remove item from digital wardrobe
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: item_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/wardrobe/outfits/recommend:
+    post:
+      tags: [wardrobe]
+      operationId: recommendOutfits
+      summary: Recommend complementary outfit combinations for a product or wardrobe item
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutfitRecommendationRequest"
+      responses:
+        "200":
+          description: Outfit recommendations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutfitRecommendationResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    StandardError:
+      description: Standardized error envelope
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Geçersiz istek verisi gönderildi.
+        request_id:
+          type: string
+          example: req_01J8Z9X4K2M3N4P5Q6
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+
+    HealthResponse:
+      type: object
+      required: [status, service, version]
+      properties:
+        status:
+          type: string
+          example: ok
+        service:
+          type: string
+          example: styloai-api
+        version:
+          type: string
+          example: 0.1.0
+
+    ConsentType:
+      type: string
+      enum:
+        - kvkk_aydinlatma
+        - acik_riza_foto
+        - yurtdisi_aktarim_ai
+        - pazarlama
+
+    ConsentInput:
+      type: object
+      required: [type, version, granted]
+      properties:
+        type:
+          $ref: "#/components/schemas/ConsentType"
+        version:
+          type: string
+          example: v1.0
+        granted:
+          type: boolean
+
+    ConsentItem:
+      type: object
+      required: [type, version, active, granted_at]
+      properties:
+        type:
+          $ref: "#/components/schemas/ConsentType"
+        version:
+          type: string
+        active:
+          type: boolean
+        granted_at:
+          type: string
+          format: date-time
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ConsentListResponse:
+      type: object
+      required: [consents]
+      properties:
+        consents:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentItem"
+
+    ConsentUpdateRequest:
+      type: object
+      required: [type, version, granted]
+      properties:
+        type:
+          $ref: "#/components/schemas/ConsentType"
+        version:
+          type: string
+          example: v1.0
+        granted:
+          type: boolean
+
+    AuthRegisterRequest:
+      type: object
+      required: [first_name, last_name, email, password, is_adult_confirmed, consents]
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          nullable: true
+          example: "+905551112233"
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        birth_year:
+          type: integer
+          nullable: true
+          minimum: 1900
+        is_adult_confirmed:
+          type: boolean
+        device_id:
+          type: string
+          default: android-default
+        consents:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsentInput"
+
+    AuthLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        device_id:
+          type: string
+          default: android-default
+
+    AuthRefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+        device_id:
+          type: string
+          nullable: true
+
+    OtpSendRequest:
+      type: object
+      required: [target, purpose]
+      properties:
+        target:
+          type: string
+          description: Phone number (+90...) or email address
+        purpose:
+          type: string
+          enum: [phone_verify, login_2fa]
+          default: phone_verify
+
+    OtpVerifyRequest:
+      type: object
+      required: [target, code, purpose]
+      properties:
+        target:
+          type: string
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+        purpose:
+          type: string
+          enum: [phone_verify, login_2fa]
+          default: phone_verify
+
+    PasswordForgotRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    PasswordResetRequest:
+      type: object
+      required: [email, code, new_password]
+      properties:
+        email:
+          type: string
+          format: email
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+        new_password:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    GenericMessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+
+    AuthTokenResponse:
+      type: object
+      required: [access_token, refresh_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        token_type:
+          type: string
+          example: bearer
+        expires_in:
+          type: integer
+          example: 1800
+
+    MeasurementUnit:
+      type: string
+      enum: [cm, in]
+
+    BodyShapeType:
+      type: string
+      enum:
+        - hourglass
+        - pear
+        - apple
+        - rectangle
+        - inverted_triangle
+
+    BodyProfileUpsertRequest:
+      type: object
+      required: [height_cm, weight_kg, chest_cm, waist_cm, hip_cm, units]
+      properties:
+        height_cm:
+          type: number
+          minimum: 120
+          maximum: 230
+        weight_kg:
+          type: number
+          minimum: 30
+          maximum: 250
+        chest_cm:
+          type: number
+          minimum: 55
+          maximum: 180
+        waist_cm:
+          type: number
+          minimum: 45
+          maximum: 170
+        hip_cm:
+          type: number
+          minimum: 55
+          maximum: 190
+        shoulder_cm:
+          type: number
+          nullable: true
+          minimum: 28
+          maximum: 75
+        inseam_cm:
+          type: number
+          nullable: true
+          minimum: 50
+          maximum: 120
+        units:
+          $ref: "#/components/schemas/MeasurementUnit"
+
+    BodyProfileResponse:
+      type: object
+      required:
+        - user_id
+        - height_cm
+        - weight_kg
+        - chest_cm
+        - waist_cm
+        - hip_cm
+        - body_shape_type
+        - body_shape_label_tr
+        - units
+        - updated_at
+      properties:
+        user_id:
+          type: string
+        height_cm:
+          type: number
+        weight_kg:
+          type: number
+        chest_cm:
+          type: number
+        waist_cm:
+          type: number
+        hip_cm:
+          type: number
+        shoulder_cm:
+          type: number
+          nullable: true
+        inseam_cm:
+          type: number
+          nullable: true
+        body_shape_type:
+          $ref: "#/components/schemas/BodyShapeType"
+        body_shape_label_tr:
+          type: string
+          example: Kum Saati
+        units:
+          $ref: "#/components/schemas/MeasurementUnit"
+        updated_at:
+          type: string
+          format: date-time
+
+    BodyPhotoStatusResponse:
+      type: object
+      required: [has_photo, status]
+      properties:
+        has_photo:
+          type: boolean
+        status:
+          type: string
+          enum: [none, ready, consent_required]
+        object_key:
+          type: string
+          nullable: true
+          example: u/9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d/4a8f1c9d2e7b6a1f.webp
+        presigned_url:
+          type: string
+          format: uri
+          nullable: true
+        expires_in_seconds:
+          type: integer
+          nullable: true
+          example: 900
+        width:
+          type: integer
+          nullable: true
+        height:
+          type: integer
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    PrivateObjectAccessResponse:
+      type: object
+      required: [object_key, presigned_url, expires_in_seconds]
+      properties:
+        object_key:
+          type: string
+        presigned_url:
+          type: string
+          format: uri
+        expires_in_seconds:
+          type: integer
+          example: 900
+
+    UserProfile:
+      type: object
+      required: [id, first_name, last_name, email, is_adult_confirmed, phone_verified]
+      properties:
+        id:
+          type: string
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+          format: email
+        birth_year:
+          type: integer
+          nullable: true
+        is_adult_confirmed:
+          type: boolean
+        phone_verified:
+          type: boolean
+        has_body_photo:
+          type: boolean
+          default: false
+        body_profile:
+          $ref: "#/components/schemas/BodyProfileResponse"
+
+    ProductResolveRequest:
+      type: object
+      properties:
+        source_url:
+          type: string
+          format: uri
+        screenshot_object_key:
+          type: string
+
+    ProductSummary:
+      type: object
+      required: [id, title, category]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+        marketplace:
+          type: string
+        fit_type:
+          type: string
+        fabric:
+          type: string
+
+    FitReportResponse:
+      type: object
+      required: [product_id, recommended_size, confidence, explanation_tr]
+      properties:
+        product_id:
+          type: string
+        recommended_size:
+          type: string
+        alternative_size:
+          type: string
+        confidence:
+          type: number
+        explanation_tr:
+          type: string
+
+    TryOnJobCreateRequest:
+      type: object
+      required: [product_id, body_photo_object_key]
+      properties:
+        product_id:
+          type: string
+        body_photo_object_key:
+          type: string
+
+    TryOnJobStatus:
+      type: object
+      required: [job_id, status]
+      properties:
+        job_id:
+          type: string
+        status:
+          type: string
+          enum: [queued, processing, completed, failed]
+        result_presigned_url:
+          type: string
+          format: uri
+
+    WardrobeItemCreateRequest:
+      type: object
+      required: [category, color]
+      properties:
+        title:
+          type: string
+        category:
+          type: string
+        color:
+          type: string
+        image_object_key:
+          type: string
+
+    WardrobeItem:
+      type: object
+      required: [id, category, color]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        category:
+          type: string
+        color:
+          type: string
+        image_presigned_url:
+          type: string
+          format: uri
+
+    OutfitRecommendationRequest:
+      type: object
+      required: [anchor_product_id]
+      properties:
+        anchor_product_id:
+          type: string
+
+    OutfitRecommendationResponse:
+      type: object
+      required: [anchor_product_id, suggestions]
+      properties:
+        anchor_product_id:
+          type: string
+        suggestions:
+          type: array
+          items:
+            type: object
+            required: [category, rationale_tr]
+            properties:
+              category:
+                type: string
+              color_palette:
+                type: string
+              wardrobe_item_id:
+                type: string
+              rationale_tr:
+                type: string
