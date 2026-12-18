@@ -45,7 +45,7 @@ private class FakeProductGateway : ProductGateway {
 
     override suspend fun parseLink(url: String): ApiResult<ProductSummaryDto> {
         if (failNext) {
-            return ApiResult.Error(ApiError("SSRF_BLOCKED", "Engellendi", "req-1"))
+            return ApiResult.Failure(ApiError("SSRF_BLOCKED", "Engellendi", "req-1"))
         }
         return ApiResult.Success(
             baseProduct.copy(

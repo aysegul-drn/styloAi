@@ -70,7 +70,7 @@ class ProductParseViewModel @Inject constructor(
             }
             when (val result = productGateway.parseLink(trimmed)) {
                 is ApiResult.Success -> applyParsedProduct(result.data)
-                is ApiResult.Error -> _uiState.update {
+                is ApiResult.Failure -> _uiState.update {
                     it.copy(isLoading = false, errorMessage = result.error.message)
                 }
             }
@@ -89,7 +89,7 @@ class ProductParseViewModel @Inject constructor(
             }
             when (val result = productGateway.parseScreenshot(bytes, fileName, mimeType)) {
                 is ApiResult.Success -> applyParsedProduct(result.data)
-                is ApiResult.Error -> _uiState.update {
+                is ApiResult.Failure -> _uiState.update {
                     it.copy(isLoading = false, errorMessage = result.error.message)
                 }
             }
@@ -134,7 +134,7 @@ class ProductParseViewModel @Inject constructor(
                         )
                     }
                 }
-                is ApiResult.Error -> _uiState.update {
+                is ApiResult.Failure -> _uiState.update {
                     it.copy(isSaving = false, errorMessage = result.error.message)
                 }
             }
