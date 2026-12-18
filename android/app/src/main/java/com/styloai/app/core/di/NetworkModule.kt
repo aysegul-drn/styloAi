@@ -15,6 +15,9 @@ import com.styloai.app.feature.auth.data.AuthGateway
 import com.styloai.app.feature.auth.data.AuthRefreshRequestDto
 import com.styloai.app.feature.auth.data.AuthRepository
 import com.styloai.app.feature.auth.data.RefreshApiService
+import com.styloai.app.feature.product.data.ProductApiService
+import com.styloai.app.feature.product.data.ProductGateway
+import com.styloai.app.feature.product.data.ProductRepository
 import com.styloai.app.feature.profile.data.BodyProfileApiService
 import com.styloai.app.feature.profile.data.BodyProfileGateway
 import com.styloai.app.feature.profile.data.BodyProfileRepository
@@ -49,6 +52,10 @@ abstract class SecurityBindingsModule {
     @Binds
     @Singleton
     abstract fun bindBodyProfileGateway(impl: BodyProfileRepository): BodyProfileGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindProductGateway(impl: ProductRepository): ProductGateway
 }
 
 @Module
@@ -154,4 +161,9 @@ object NetworkModule {
     @Singleton
     fun provideBodyProfileApiService(retrofit: Retrofit): BodyProfileApiService =
         retrofit.create(BodyProfileApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideProductApiService(retrofit: Retrofit): ProductApiService =
+        retrofit.create(ProductApiService::class.java)
 }

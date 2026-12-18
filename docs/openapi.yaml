@@ -401,11 +401,11 @@ paths:
         default:
           $ref: "#/components/responses/StandardError"
 
-  /api/v1/products/resolve:
+  /api/v1/products/parse-link:
     post:
       tags: [products]
-      operationId: resolveProduct
-      summary: Resolve product attributes and size chart from share link or screenshot
+      operationId: parseProductLink
+      summary: Parse product attributes and size chart from an allowlisted HTTPS marketplace link
       security:
         - bearerAuth: []
       requestBody:
@@ -413,10 +413,38 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ProductResolveRequest"
+              $ref: "#/components/schemas/ProductParseLinkRequest"
       responses:
         "200":
-          description: Resolved product
+          description: Parsed product
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductSummary"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/products/parse-screenshot:
+    post:
+      tags: [products]
+      operationId: parseProductScreenshot
+      summary: Parse product attributes from an uploaded product screenshot
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Parsed product
           content:
             application/json:
               schema:
@@ -440,6 +468,33 @@ paths:
       responses:
         "200":
           description: Product summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductSummary"
+        default:
+          $ref: "#/components/responses/StandardError"
+    patch:
+      tags: [products]
+      operationId: updateProduct
+      summary: Confirm or edit parsed product attributes (e.g. fabric, fit)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductUpdateRequest"
+      responses:
+        "200":
+          description: Updated product summary
           content:
             application/json:
               schema:
@@ -1005,31 +1060,149 @@ components:
         body_profile:
           $ref: "#/components/schemas/BodyProfileResponse"
 
-    ProductResolveRequest:
+    ProductParseLinkRequest:
       type: object
+      required: [url]
       properties:
-        source_url:
+        url:
           type: string
           format: uri
-        screenshot_object_key:
+
+    FabricComponent:
+      type: object
+      required: [name]
+      properties:
+        name:
           type: string
+        pct:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 100
+
+    SizeChartEntry:
+      type: object
+      properties:
+        chest:
+          type: number
+          nullable: true
+        waist:
+          type: number
+          nullable: true
+        hip:
+          type: number
+          nullable: true
+        length:
+          type: number
+          nullable: true
+
+    ProductUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        brand:
+          type: string
+          nullable: true
+        category:
+          type: string
+        fabric:
+          type: array
+          items:
+            $ref: "#/components/schemas/FabricComponent"
+        fit:
+          type: string
+          enum: [slim, regular, oversize]
+          nullable: true
+        neckline:
+          type: string
+          nullable: true
+        length:
+          type: string
+          nullable: true
+        rise:
+          type: string
+          nullable: true
+        stretch:
+          type: string
+          enum: [none, low, high]
+          nullable: true
+        season_tags:
+          type: array
+          items:
+            type: string
 
     ProductSummary:
       type: object
-      required: [id, title, category]
+      required: [id, product_hash, title, category, fabric, size_chart, season_tags, source, confidence, needs_user_confirmation, missing_fields, cache_hit, updated_at]
       properties:
         id:
           type: string
+        product_hash:
+          type: string
         title:
           type: string
+        brand:
+          type: string
+          nullable: true
         category:
           type: string
-        marketplace:
+        image_url:
           type: string
-        fit_type:
+          nullable: true
+        price:
+          type: number
+          nullable: true
+        currency:
           type: string
+          nullable: true
         fabric:
+          type: array
+          items:
+            $ref: "#/components/schemas/FabricComponent"
+        fit:
           type: string
+          enum: [slim, regular, oversize]
+          nullable: true
+        neckline:
+          type: string
+          nullable: true
+        length:
+          type: string
+          nullable: true
+        rise:
+          type: string
+          nullable: true
+        stretch:
+          type: string
+          enum: [none, low, high]
+          nullable: true
+        size_chart:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/SizeChartEntry"
+        season_tags:
+          type: array
+          items:
+            type: string
+        source:
+          type: string
+          enum: [link_jsonld, link_og, link_llm, screenshot_vision, user_edited]
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        needs_user_confirmation:
+          type: boolean
+        missing_fields:
+          type: array
+          items:
+            type: string
+        cache_hit:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
 
     FitReportResponse:
       type: object
