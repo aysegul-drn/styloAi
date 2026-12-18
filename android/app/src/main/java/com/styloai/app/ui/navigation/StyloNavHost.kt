@@ -11,9 +11,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,6 +27,9 @@ import com.styloai.app.feature.auth.ui.ForgotPasswordScreen
 import com.styloai.app.feature.auth.ui.LoginScreen
 import com.styloai.app.feature.auth.ui.OtpScreen
 import com.styloai.app.feature.auth.ui.RegisterScreen
+import com.styloai.app.feature.product.domain.SharedProductInput
+import com.styloai.app.feature.product.ui.ProductConfirmScreen
+import com.styloai.app.feature.product.ui.ProductParseViewModel
 import com.styloai.app.feature.profile.ui.BodyPhotoScreen
 import com.styloai.app.feature.profile.ui.BodyProfileViewModel
 import com.styloai.app.feature.profile.ui.MeasurementStepperScreen
@@ -39,15 +44,31 @@ object StyloRoutes {
     const val HOME = "home"
     const val BODY_PROFILE = "body_profile"
     const val BODY_PHOTO = "body_photo"
+    const val PRODUCT_PARSE = "product_parse"
     const val SETTINGS = "settings"
 }
 
 @Composable
-fun StyloNavHost() {
+fun StyloNavHost(
+    pendingSharedInput: SharedProductInput? = null,
+    onConsumeSharedInput: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = hiltViewModel()
-    val startDestination =
-        if (authViewModel.hasActiveSession()) StyloRoutes.HOME else StyloRoutes.LOGIN
+    val isLoggedIn = authViewModel.hasActiveSession()
+    val startDestination = when {
+        !isLoggedIn -> StyloRoutes.LOGIN
+        pendingSharedInput != null -> StyloRoutes.PRODUCT_PARSE
+        else -> StyloRoutes.HOME
+    }
+
+    LaunchedEffect(pendingSharedInput, isLoggedIn) {
+        if (pendingSharedInput != null && authViewModel.hasActiveSession()) {
+            navController.navigate(StyloRoutes.PRODUCT_PARSE) {
+                launchSingleTop = true
+            }
+        }
+    }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(StyloRoutes.LOGIN) {
@@ -61,7 +82,12 @@ fun StyloNavHost() {
                 onNavigateToForgotPassword = { navController.navigate(StyloRoutes.FORGOT_PASSWORD) },
                 onNavigateToOtp = { navController.navigate(StyloRoutes.OTP) },
                 onLoginSuccess = {
-                    navController.navigate(StyloRoutes.HOME) {
+                    val nextRoute = if (pendingSharedInput != null) {
+                        StyloRoutes.PRODUCT_PARSE
+                    } else {
+                        StyloRoutes.HOME
+                    }
+                    navController.navigate(nextRoute) {
                         popUpTo(StyloRoutes.LOGIN) { inclusive = true }
                     }
                 },
@@ -120,7 +146,50 @@ fun StyloNavHost() {
             StyloAuthenticatedHome(
                 onOpenBodyProfile = { navController.navigate(StyloRoutes.BODY_PROFILE) },
                 onOpenBodyPhoto = { navController.navigate(StyloRoutes.BODY_PHOTO) },
+                onOpenProductParse = { navController.navigate(StyloRoutes.PRODUCT_PARSE) },
                 onOpenSettings = { navController.navigate(StyloRoutes.SETTINGS) },
+            )
+        }
+
+        composable(StyloRoutes.PRODUCT_PARSE) {
+            val productViewModel: ProductParseViewModel = hiltViewModel()
+            val state by productViewModel.uiState.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+
+            LaunchedEffect(pendingSharedInput) {
+                when (val input = pendingSharedInput) {
+                    is SharedProductInput.Link -> {
+                        productViewModel.parseLink(input.url)
+                        onConsumeSharedInput()
+                    }
+                    is SharedProductInput.Screenshot -> {
+                        val mimeType = context.contentResolver.getType(input.uri) ?: "image/jpeg"
+                        val bytes = context.contentResolver.openInputStream(input.uri)?.use {
+                            it.readBytes()
+                        }
+                        if (bytes != null) {
+                            productViewModel.parseScreenshot(bytes, "shared_screenshot.jpg", mimeType)
+                        }
+                        onConsumeSharedInput()
+                    }
+                    null -> Unit
+                }
+            }
+
+            ProductConfirmScreen(
+                state = state,
+                onLinkChange = productViewModel::updateLinkInput,
+                onParseLink = { productViewModel.parseLink() },
+                onPickScreenshotBytes = productViewModel::parseScreenshot,
+                onUpdateForm = productViewModel::updateForm,
+                onConfirmSave = productViewModel::confirmAndSave,
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(StyloRoutes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
             )
         }
 
@@ -182,6 +251,7 @@ fun StyloNavHost() {
 private fun StyloAuthenticatedHome(
     onOpenBodyProfile: () -> Unit,
     onOpenBodyPhoto: () -> Unit,
+    onOpenProductParse: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -210,6 +280,10 @@ private fun StyloAuthenticatedHome(
             Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onOpenBodyPhoto) {
                 Text("Tam Boy Fotoğraf Yönetimi")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(onClick = onOpenProductParse) {
+                Text("Ürün Çözümle (Link / Ekran Görüntüsü)")
             }
             Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onOpenSettings) {

@@ -44,9 +44,30 @@ class Settings(BaseSettings):
     otp_expire_seconds: int = 300
     otp_max_attempts: int = 3
 
+    product_allowed_domains: str = (
+        "trendyol.com,ty.gl,hepsiburada.com,hb.biz,zara.com,mango.com,"
+        "hm.com,lcw.com,koton.com,defacto.com.tr,mavi.com,boyner.com.tr,beymen.com"
+    )
+    product_fetch_timeout_seconds: float = 5.0
+    product_fetch_max_bytes: int = 2 * 1024 * 1024
+    product_max_redirects: int = 3
+    product_screenshot_max_bytes: int = 10 * 1024 * 1024
+    product_screenshot_max_dimension: int = 1024
+    product_cache_ttl_seconds: int = 86400
+    product_parse_daily_limit: int = 30
+    product_low_confidence_threshold: float = 0.7
+
+    ai_provider: str = "heuristic"
+    ai_api_key: str = ""
+    ai_model: str = "gpt-4o-mini"
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
+
+    @property
+    def product_allowed_domains_list(self) -> list[str]:
+        return [d.strip().lower() for d in self.product_allowed_domains.split(",") if d.strip()]
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
