@@ -12,14 +12,26 @@ StyloAI, çevrim içi kıyafet alışverişindeki **"Acaba üzerimde nasıl duru
 
 ---
 
+## Ekip Üyeleri
+
+| Adı Soyadı | Öğrenci Numarası |
+| :--- | :--- |
+| **Ayşegül Duran** | `25019921045` |
+| **Semina Kılınç** | `25019921951` |
+| **Özlem Arslan** | `25019921035` |
+
+---
+
 ## İçindekiler
 
+- [Ekip Üyeleri](#ekip-üyeleri)
 - [Öne Çıkan Özellikler](#öne-çıkan-özellikler)
 - [Sistem Mimarisi](#sistem-mimarisi)
 - [Teknoloji Yığını](#teknoloji-yığını)
 - [Tasarım İlkeleri ve Gizlilik (KVKK)](#tasarım-ilkeleri-ve-gizlilik-kvkk)
 - [Monorepo Dizin Yapısı](#monorepo-dizin-yapısı)
-- [Geliştirme Yol Haritası (Faz 0 – Faz 7)](#geliştirme-yol-haritası-faz-0--faz-7)
+- [Geliştirme Yol Haritası (Faz 0 – Faz 14)](#geliştirme-yol-haritası-faz-0--faz-14)
+  - [Zaman Çizelgesi ve Görev Dağılımı (Gantt Şeması)](#zaman-çizelgesi-ve-görev-dağılımı-gantt-şeması)
 - [Hızlı Başlangıç](#hızlı-başlangıç)
 - [Branch ve Geliştirme Akışı](#branch-ve-geliştirme-akışı)
 
@@ -111,9 +123,10 @@ styloAi/
 ├── android/                 # Kotlin & Jetpack Compose Android uygulaması (Faz 0+)
 ├── backend/                 # FastAPI servisi, Alembic migration'ları ve Docker ortamı (Faz 0+)
 ├── docs/                    # Mimari tasarım, OpenAPI sözleşmesi ve faz bazlı uygulama planları
+│   ├── assets/              # Dokümantasyon görselleri ve Gantt zaman çizelgesi
 │   ├── 00-ozet-ve-mimari.md
 │   ├── PROGRESS.md          # Aktif geliştirme durumu ve teknik kararlar kaydı
-│   └── faz-0..7-*.md        # Faz bazlı görev ve kabul kriterleri
+│   └── faz-0..14-*.md       # Faz bazlı görev ve kabul kriterleri
 ├── .agent/                  # Otomasyon ve faz başlatma iş akışları
 ├── AGENTS.md                # Kodlama standartları ve çalışma kuralları
 └── README.md
@@ -121,9 +134,9 @@ styloAi/
 
 ---
 
-## Geliştirme Yol Haritası (Faz 0 – Faz 7)
+## Geliştirme Yol Haritası (Faz 0 – Faz 14)
 
-Proje, en yüksek kullanıcı değerini en düşük operasyonel maliyetle erken aşamada doğrulayacak şekilde sekiz sıralı faza bölünmüştür:
+Proje, en yüksek kullanıcı değerini en düşük operasyonel maliyetle erken aşamada doğrulayacak ve tek oturumda odaklanmış ilerlemeye olanak tanıyacak şekilde on beş sıralı faza bölünmüştür:
 
 | Faz | Odak Alanı | Doküman |
 | :--- | :--- | :--- |
@@ -131,10 +144,34 @@ Proje, en yüksek kullanıcı değerini en düşük operasyonel maliyetle erken 
 | **Faz 1** | Kimlik doğrulama (Auth), KVKK açık rıza akışları, güvenli oturum ve temel altyapı | [docs/faz-1-altyapi-ve-kimlik.md](docs/faz-1-altyapi-ve-kimlik.md) |
 | **Faz 2** | Kullanıcı ölçü profili, tam boy fotoğraf yükleme (private storage) ve vücut analizi | [docs/faz-2-profil-ve-vucut-analizi.md](docs/faz-2-profil-ve-vucut-analizi.md) |
 | **Faz 3** | Pazaryeri `Share Intent`, ekran görüntüsü ve bağlantıdan yapılandırılmış ürün çözümleme | [docs/faz-3-urun-cozumleme.md](docs/faz-3-urun-cozumleme.md) |
-| **Faz 4** | Deterministik beden eşleştirme motoru ve LLM destekli Türkçe kalıp uyum raporu | [docs/faz-4-beden-ve-uyum-raporu.md](docs/faz-4-beden-ve-uyum-raporu.md) |
-| **Faz 5** | Asenkron sanal giydirme (VTON) hattı, kota/önbellek katmanı ve Önce/Sonra arayüzü | [docs/faz-5-sanal-giydirme.md](docs/faz-5-sanal-giydirme.md) |
-| **Faz 6** | Dijital gardırop yönetimi ve satın alınabilir tamamlayıcı kombin önerileri | [docs/faz-6-kombin-ve-gardirop.md](docs/faz-6-kombin-ve-gardirop.md) |
-| **Faz 7** | Karanlık tema, performans/erişilebilirlik cilası, uçtan uca testler ve Google Play yayın hazırlığı | [docs/faz-7-cila-test-yayin.md](docs/faz-7-cila-test-yayin.md) |
+| **Faz 4** | Deterministik beden eşleştirme kural motoru, uyum skoru (0–100) ve kumaş/kesim uyarı kuralları | [docs/faz-4-beden-kural-motoru.md](docs/faz-4-beden-kural-motoru.md) |
+| **Faz 5** | LLM destekli kapsayıcı Türkçe gerekçe sentezi, rapor önbelleği ve Android Beden Uyum Raporu ekranı | [docs/faz-5-uyum-raporu-ve-arayuz.md](docs/faz-5-uyum-raporu-ve-arayuz.md) |
+| **Faz 6** | Sanal giydirme (VTON) sağlayıcı adaptörü, kıyafet görseli ön işleme ve SSE destekli asenkron kuyruk | [docs/faz-6-vton-altyapi-ve-kuyruk.md](docs/faz-6-vton-altyapi-ve-kuyruk.md) |
+| **Faz 7** | VTON atomik kota/iade muhasebesi, tekilleştirme önbelleği, AI filigranı ve içerik güvenliği | [docs/faz-7-vton-kota-ve-guvenlik.md](docs/faz-7-vton-kota-ve-guvenlik.md) |
+| **Faz 8** | Android **Sihirli Kabin**, Önce/Sonra kaydırıcı, arka plan bildirimleri ve AI içerik bildirme | [docs/faz-8-sihirli-kabin-arayuzu.md](docs/faz-8-sihirli-kabin-arayuzu.md) |
+| **Faz 9** | Deterministik HSL renk/kategori kombin motoru ve şeffaf pazaryeri/affiliate derin link yönlendirme | [docs/faz-9-kombin-motoru-ve-pazaryeri.md](docs/faz-9-kombin-motoru-ve-pazaryeri.md) |
+| **Faz 10** | Dijital gardırop, Room ile çevrimdışı senkronizasyon, kayıtlı kombinler ve yan yana ürün kıyaslama | [docs/faz-10-dijital-gardirop-ve-kiyas.md](docs/faz-10-dijital-gardirop-ve-kiyas.md) |
+| **Faz 11** | Yük testi, PostgreSQL indeks optimizasyonu, devre kesici (circuit breaker) ve AI maliyet/bütçe panosu | [docs/faz-11-performans-ve-dayaniklilik.md](docs/faz-11-performans-ve-dayaniklilik.md) |
+| **Faz 12** | Karanlık tema, `WCAG AA` erişilebilirlik, Türkçe kaynak temizliği, Baseline Profile ve `FLAG_SECURE` | [docs/faz-12-android-cila-ve-erisilebilirlik.md](docs/faz-12-android-cila-ve-erisilebilirlik.md) |
+| **Faz 13** | OWASP ASVS/IDOR güvenlik taramaları, sıfır-PII kanıtı, KVKK metinleri ve web hesap silme kapısı | [docs/faz-13-guvenlik-ve-kvkk-uyumu.md](docs/faz-13-guvenlik-ve-kvkk-uyumu.md) |
+| **Faz 14** | Üretim ortamı, imzalı `.aab` CI/CD, Google Play Console onayları, kapalı beta kalibrasyonu ve lansman | [docs/faz-14-test-ve-play-yayin.md](docs/faz-14-test-ve-play-yayin.md) |
+
+### Zaman Çizelgesi ve Görev Dağılımı (Gantt Şeması)
+
+Faz 4 – Faz 14 geliştirme süreci ile test ve ayağa kaldırma aşamasının ekip içi görev dağılımı ve takvimi (19 – 29 Aralık 2026):
+
+![Stil Danışmanı (StyloAI) Güncellenmiş Gantt Şeması (19 – 29 Aralık 2026)](docs/assets/gantt-semasi.png)
+
+| Aşama / Faz | Sorumlu | Tarih |
+| :--- | :--- | :--- |
+| **Faz 4** | Semina Kılınç | 19 Aralık 2026 (Cumartesi) |
+| **Faz 5** | Özlem Arslan | 20 Aralık 2026 (Pazar) |
+| **Faz 6 ve Faz 7** | Ayşegül Duran | 21 Aralık 2026 (Pazartesi) |
+| **Faz 8 ve Faz 9** | Semina Kılınç | 22 Aralık 2026 (Salı) |
+| **Faz 10 ve Faz 11** | Özlem Arslan | 23 Aralık 2026 (Çarşamba) |
+| **Faz 12 ve Faz 13** | Ayşegül Duran | 24 Aralık 2026 (Perşembe) |
+| **Faz 14** | Semina Kılınç | 24 Aralık 2026 (Perşembe) |
+| **Test ve Ayağa Kaldırma Aşaması** | Özlem Arslan | 29 Aralık 2026 (Salı) |
 
 Güncel ilerleme durumu için [docs/PROGRESS.md](docs/PROGRESS.md) dosyasını inceleyebilirsiniz.
 

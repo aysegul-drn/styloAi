@@ -34,7 +34,7 @@ Android; boy/kilo/ölçü + tam boy foto analizi, pazaryeri ürününü (Trendyo
 - **Google Play**: uygulama içi hesap silme + web silme linki zorunlu; üretken AI içerik politikası (içerik bildirme butonu); Data Safety formu.
 
 ## Tasarım
-Orman yeşili `#1B4332`, toprak `#6F4E37`, arka plan `#FAF9F6`. Cam efekti kartlar, Önce/Sonra kaydırıcı. Karanlık tema: Faz 7'de. Erişilebilirlik: min dokunma alanı 48dp, kontrast AA, TalkBack etiketleri.
+Orman yeşili `#1B4332`, toprak `#6F4E37`, arka plan `#FAF9F6`. Cam efekti kartlar, Önce/Sonra kaydırıcı. Karanlık tema: Faz 12'de. Erişilebilirlik: min dokunma alanı 48dp, kontrast AA, TalkBack etiketleri.
 
 ## Ton ve etik
 Rapor dili vücut yargılamaz: "zayıflamalısın / kilolusun" gibi ifadeler yasak. Sadece kıyafet-kalıp uyumundan bahset. Yeme bozukluğu hassasiyeti için kilo hedefi/diyet önerisi YOK.
