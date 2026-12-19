@@ -23,6 +23,8 @@ class SizeChartEntry(BaseModel):
     chest: float | None = Field(default=None, ge=30.0, le=220.0)
     waist: float | None = Field(default=None, ge=30.0, le=220.0)
     hip: float | None = Field(default=None, ge=30.0, le=220.0)
+    shoulder: float | None = Field(default=None, ge=20.0, le=100.0)
+    inseam: float | None = Field(default=None, ge=20.0, le=140.0)
     length: float | None = Field(default=None, ge=20.0, le=220.0)
 
 
