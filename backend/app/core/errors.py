@@ -23,6 +23,7 @@ class ErrorDetail(BaseModel):
     code: str
     message: str
     request_id: str
+    missing_fields: list[str] | None = None
 
 
 class ErrorEnvelope(BaseModel):
@@ -30,11 +31,19 @@ class ErrorEnvelope(BaseModel):
 
 
 class AppError(Exception):
-    def __init__(self, code: str, message: str, status_code: int = 400) -> None:
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        status_code: int = 400,
+        *,
+        missing_fields: list[str] | None = None,
+    ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.status_code = status_code
+        self.missing_fields = list(missing_fields) if missing_fields is not None else None
 
 
 def build_error_response(
@@ -43,11 +52,17 @@ def build_error_response(
     status_code: int,
     code: str,
     message: str,
+    missing_fields: list[str] | None = None,
 ) -> JSONResponse:
     req_id = get_request_id(request)
     payload = ErrorEnvelope(
-        error=ErrorDetail(code=code, message=message, request_id=req_id)
-    ).model_dump()
+        error=ErrorDetail(
+            code=code,
+            message=message,
+            request_id=req_id,
+            missing_fields=missing_fields,
+        )
+    ).model_dump(exclude_none=True)
     return JSONResponse(
         status_code=status_code,
         content=payload,
@@ -63,6 +78,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             code=exc.code,
             message=exc.message,
+            missing_fields=exc.missing_fields,
         )
 
     @app.exception_handler(RequestValidationError)
