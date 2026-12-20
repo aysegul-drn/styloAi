@@ -19,14 +19,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.styloai.app.feature.auth.ui.AuthViewModel
 import com.styloai.app.feature.auth.ui.ForgotPasswordScreen
 import com.styloai.app.feature.auth.ui.LoginScreen
 import com.styloai.app.feature.auth.ui.OtpScreen
 import com.styloai.app.feature.auth.ui.RegisterScreen
+import com.styloai.app.feature.fit.ui.FitReportScreen
+import com.styloai.app.feature.fit.ui.FitReportViewModel
 import com.styloai.app.feature.product.domain.SharedProductInput
 import com.styloai.app.feature.product.ui.ProductConfirmScreen
 import com.styloai.app.feature.product.ui.ProductParseViewModel
@@ -45,7 +49,12 @@ object StyloRoutes {
     const val BODY_PROFILE = "body_profile"
     const val BODY_PHOTO = "body_photo"
     const val PRODUCT_PARSE = "product_parse"
+    const val FIT_REPORT = "fit_report/{productId}"
+    const val VIRTUAL_TRY_ON = "virtual_try_on/{productId}"
     const val SETTINGS = "settings"
+
+    fun fitReportRoute(productId: String): String = "fit_report/$productId"
+    fun virtualTryOnRoute(productId: String): String = "virtual_try_on/$productId"
 }
 
 @Composable
@@ -183,6 +192,9 @@ fun StyloNavHost(
                 onPickScreenshotBytes = productViewModel::parseScreenshot,
                 onUpdateForm = productViewModel::updateForm,
                 onConfirmSave = productViewModel::confirmAndSave,
+                onOpenFitReport = { productId ->
+                    navController.navigate(StyloRoutes.fitReportRoute(productId))
+                },
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
                         navController.navigate(StyloRoutes.HOME) {
@@ -191,6 +203,61 @@ fun StyloNavHost(
                     }
                 },
             )
+        }
+
+        composable(
+            route = StyloRoutes.FIT_REPORT,
+            arguments = listOf(navArgument("productId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val productId = backStackEntry.arguments?.getString("productId").orEmpty()
+            val fitViewModel: FitReportViewModel = hiltViewModel()
+            val state by fitViewModel.uiState.collectAsStateWithLifecycle()
+            FitReportScreen(
+                productId = productId,
+                state = state,
+                onLoadReport = fitViewModel::loadReportForProduct,
+                onSelectSize = fitViewModel::selectSize,
+                onFeedbackNoteChange = fitViewModel::updateFeedbackNote,
+                onSubmitFeedback = fitViewModel::submitFeedback,
+                onNavigateToMissingMeasurements = {
+                    fitViewModel.consumeMissingMeasurementsNavigation()
+                    navController.navigate(StyloRoutes.BODY_PROFILE)
+                },
+                onNavigateToVirtualTryOn = { id ->
+                    navController.navigate(StyloRoutes.virtualTryOnRoute(id))
+                },
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = StyloRoutes.VIRTUAL_TRY_ON,
+            arguments = listOf(navArgument("productId") { type = NavType.StringType }),
+        ) {
+            Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Sanal Kabin (Faz 8)",
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Sanal giydirme ekranı bir sonraki fazda eklenecektir.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = { navController.popBackStack() }) {
+                        Text("Rapora Dön")
+                    }
+                }
+            }
         }
 
         composable(StyloRoutes.BODY_PROFILE) {

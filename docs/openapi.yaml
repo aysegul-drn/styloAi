@@ -12,6 +12,7 @@ tags:
   - name: auth
   - name: users
   - name: products
+  - name: fit
   - name: tryon
   - name: wardrobe
 
@@ -522,6 +523,83 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/FitReportResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/fit/report:
+    post:
+      tags: [fit]
+      operationId: createOrGetFitReport
+      summary: Compute deterministic fit score/size and synthesize empathetic Turkish explanation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FitReportRequest"
+      responses:
+        "200":
+          description: Fit report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FitReportResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/fit/reports/{report_id}:
+    get:
+      tags: [fit]
+      operationId: getFitReport
+      summary: Get persisted fit report by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Fit report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FitReportResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/fit/reports/{report_id}/feedback:
+    post:
+      tags: [fit]
+      operationId: submitFitFeedback
+      summary: Submit user fit feedback for a fit report
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: report_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FitFeedbackRequest"
+      responses:
+        "201":
+          description: Feedback recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FitFeedbackResponse"
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -1204,20 +1282,164 @@ components:
           type: string
           format: date-time
 
-    FitReportResponse:
+    FitReportRequest:
       type: object
-      required: [product_id, recommended_size, confidence, explanation_tr]
+      required: [product_id]
       properties:
         product_id:
+          type: string
+          format: uuid
+        preferred_size_scheme:
+          type: string
+          enum: [auto, alpha, eu_numeric, tr_numeric, jeans_waist]
+          default: auto
+
+    RegionFitDetail:
+      type: object
+      required: [delta_cm, label]
+      properties:
+        delta_cm:
+          type: number
+        label:
+          type: string
+          enum: [tight, ideal, relaxed, loose]
+
+    FitWarningItem:
+      type: object
+      required: [code, severity, message_tr]
+      properties:
+        code:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning]
+        message_tr:
+          type: string
+
+    FitExplanation:
+      type: object
+      required: [why_it_fits, watch_outs, size_advice]
+      properties:
+        why_it_fits:
+          type: array
+          items:
+            type: string
+        watch_outs:
+          type: array
+          items:
+            type: string
+        size_advice:
+          type: string
+
+    FitReportResponse:
+      type: object
+      required:
+        - report_id
+        - product_id
+        - product_hash
+        - profile_version
+        - recommended_size
+        - is_estimated_chart
+        - size_scheme
+        - score
+        - region_fit
+        - size_regions
+        - size_scores
+        - warnings
+        - explanation
+        - explanation_source
+        - prompt_version
+        - cache_hit
+        - created_at
+      properties:
+        report_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_hash:
+          type: string
+        profile_version:
           type: string
         recommended_size:
           type: string
         alternative_size:
           type: string
-        confidence:
-          type: number
-        explanation_tr:
+          nullable: true
+        alternative_reason_code:
           type: string
+          nullable: true
+        is_estimated_chart:
+          type: boolean
+        size_scheme:
+          type: string
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        region_fit:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/RegionFitDetail"
+        size_regions:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties:
+              $ref: "#/components/schemas/RegionFitDetail"
+        size_scores:
+          type: object
+          additionalProperties:
+            type: integer
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/FitWarningItem"
+        explanation:
+          $ref: "#/components/schemas/FitExplanation"
+        explanation_source:
+          type: string
+          enum: [llm, fallback]
+        prompt_version:
+          type: string
+        cache_hit:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    FitFeedbackRequest:
+      type: object
+      required: [fit_feedback]
+      properties:
+        fit_feedback:
+          type: string
+          enum: [too_small, ideal, too_large]
+        region_note:
+          type: string
+          maxLength: 200
+          nullable: true
+
+    FitFeedbackResponse:
+      type: object
+      required: [id, report_id, fit_feedback, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        report_id:
+          type: string
+          format: uuid
+        fit_feedback:
+          type: string
+          enum: [too_small, ideal, too_large]
+        region_note:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
 
     TryOnJobCreateRequest:
       type: object

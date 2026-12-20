@@ -1,5 +1,6 @@
 from app.models.auth import AuditLog, Consent, OtpChallenge, RefreshToken, User
 from app.models.body import BodyPhoto, BodyProfile
+from app.models.fit import FitFeedback, FitReport
 from app.models.product import Product
 
 __all__ = [
@@ -7,6 +8,8 @@ __all__ = [
     "BodyPhoto",
     "BodyProfile",
     "Consent",
+    "FitFeedback",
+    "FitReport",
     "OtpChallenge",
     "Product",
     "RefreshToken",
