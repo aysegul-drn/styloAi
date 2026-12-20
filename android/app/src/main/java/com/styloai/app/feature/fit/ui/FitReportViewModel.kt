@@ -102,7 +102,7 @@ class FitReportViewModel @Inject constructor(
 
     fun submitFeedback(fitFeedback: String) {
         val reportId = _uiState.value.report?.reportId ?: return
-        val note = _uiState.value.feedbackNote
+        val note = _uiState.value.feedbackNote.trim().takeIf { it.isNotEmpty() }
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmittingFeedback = true, feedbackMessage = null) }
             when (val result = fitGateway.submitFitFeedback(reportId, fitFeedback, note)) {
