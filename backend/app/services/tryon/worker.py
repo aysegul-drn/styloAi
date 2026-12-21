@@ -1,14 +1,13 @@
-"""F6-5: Dedicated `vton` async worker pipeline with 90s hard timeout, 1 retry, and Pub/Sub."""
+"""F6-5 & F7-3/F7-4/F7-6: Dedicated `vton` async worker with quota settlement & AI watermark."""
 
 import asyncio
-import io
 import time
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
-from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -27,7 +26,6 @@ from app.models.body import BodyPhoto
 from app.models.product import Product
 from app.models.tryon import TryOnJob
 from app.schemas.tryon import GarmentCategory, TryOnJobState
-from app.services.photo_pipeline import detect_magic_image_format
 from app.services.storage import (
     ObjectStorage,
     generate_vton_result_object_key,
@@ -43,10 +41,17 @@ from app.services.tryon.garment_preprocessor import (
     get_safe_garment_image_fetcher,
     load_and_preprocess_garment,
 )
+from app.services.tryon.postprocessor import postprocess_and_watermark_tryon_output
 from app.services.tryon.state_machine import (
     InvalidTryOnTransitionError,
     is_terminal_state,
     transition_tryon_job_state,
+)
+from app.services.tryon_quota import (
+    TryOnQuotaService,
+    get_tryon_quota_service,
+    settle_job_quota_commit,
+    settle_job_quota_refund,
 )
 
 VTON_QUEUE_NAME = "vton"
@@ -59,36 +64,6 @@ class TryOnWorkerConfig:
     max_retries: int = 1
     retry_backoff_base_seconds: float = 1.0
     poll_interval_seconds: float = 0.05
-
-
-def _sanitize_provider_output_to_webp(raw_output: bytes) -> bytes:
-    """Verify magic bytes and re-encode provider output into clean EXIF-free WebP."""
-    if not raw_output or detect_magic_image_format(raw_output) is None:
-        raise AppError(
-            code="INVALID_PROVIDER_OUTPUT",
-            message="Sanal giydirme sağlayıcısı geçersiz görsel döndürdü.",
-            status_code=502,
-        )
-    try:
-        with Image.open(io.BytesIO(raw_output)) as img:
-            transposed = ImageOps.exif_transpose(img)
-            rgb = transposed.convert("RGB")
-            clean = Image.new("RGB", rgb.size)
-            clean.paste(rgb)
-            if max(clean.size) > settings.body_photo_max_dimension:
-                clean.thumbnail(
-                    (settings.body_photo_max_dimension, settings.body_photo_max_dimension),
-                    Image.Resampling.LANCZOS,
-                )
-            buf = io.BytesIO()
-            clean.save(buf, format="WEBP", quality=88, method=4)
-            return buf.getvalue()
-    except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise AppError(
-            code="INVALID_PROVIDER_OUTPUT",
-            message="Sanal giydirme sonucu işlenemedi.",
-            status_code=502,
-        ) from exc
 
 
 async def _run_provider_with_single_retry(
@@ -140,6 +115,7 @@ async def execute_tryon_job(
     provider: TryOnProvider | None = None,
     image_fetcher: SafeGarmentImageFetcher | None = None,
     event_bus: TryOnEventBus | None = None,
+    quota_service: TryOnQuotaService | None = None,
     worker_config: TryOnWorkerConfig | None = None,
 ) -> None:
     """Execute full VTON pipeline on dedicated worker context with 90s hard timeout."""
@@ -147,6 +123,7 @@ async def execute_tryon_job(
     vton_provider = provider or get_tryon_provider()
     garment_fetcher = image_fetcher or get_safe_garment_image_fetcher()
     bus = event_bus or get_tryon_event_bus()
+    q_svc = quota_service or get_tryon_quota_service()
     cfg = worker_config or TryOnWorkerConfig(
         queue_name=settings.tryon_queue_name,
         hard_timeout_seconds=settings.tryon_job_hard_timeout_seconds,
@@ -156,6 +133,36 @@ async def execute_tryon_job(
 
     started_at = time.monotonic()
     tracked_provider_job_id: list[str] = []
+    job_meta_user_id: list[uuid.UUID] = []
+    job_meta_provider_name: list[str] = [vton_provider.provider_name]
+    job_meta_created_at: list[datetime] = []
+
+    async def _settle_refund(reason: str) -> None:
+        if not job_meta_user_id:
+            return
+        async with session_maker() as session:
+            await settle_job_quota_refund(
+                session,
+                quota_service=q_svc,
+                job_id=job_id,
+                user_id=job_meta_user_id[0],
+                provider_name=job_meta_provider_name[0],
+                reason_code=reason,
+                job_created_at=job_meta_created_at[0] if job_meta_created_at else None,
+            )
+
+    async def _settle_commit(cost_units: int) -> None:
+        if not job_meta_user_id:
+            return
+        async with session_maker() as session:
+            await settle_job_quota_commit(
+                session,
+                quota_service=q_svc,
+                job_id=job_id,
+                user_id=job_meta_user_id[0],
+                provider_name=job_meta_provider_name[0],
+                provider_cost_units=cost_units,
+            )
 
     async def _advance(
         target: TryOnJobState,
@@ -182,6 +189,7 @@ async def execute_tryon_job(
                 return None
 
         if target == "done" and updated.result_object_key:
+            await _settle_commit(updated.cost_units)
             presigned_url, ttl = await obj_storage.create_presigned_download_url(
                 requesting_user_id=updated.user_id,
                 object_key=updated.result_object_key,
@@ -197,6 +205,7 @@ async def execute_tryon_job(
                 )
             )
         elif target in ("failed", "cancelled"):
+            await _settle_refund(updated.error_code or "TRYON_FAILED")
             await bus.publish(
                 TryOnProgressEvent(
                     event_type="failed",
@@ -222,8 +231,14 @@ async def execute_tryon_job(
             job = (
                 await session.execute(select(TryOnJob).where(TryOnJob.id == job_id))
             ).scalar_one_or_none()
-            if job is None or is_terminal_state(job.status):
+            if job is None:
                 return
+            job_meta_user_id.append(job.user_id)
+            job_meta_provider_name[0] = job.provider_name
+            job_meta_created_at.append(job.created_at)
+            if is_terminal_state(job.status):
+                return
+
             body_photo = (
                 await session.execute(
                     select(BodyPhoto).where(BodyPhoto.id == job.body_photo_id)
@@ -312,21 +327,21 @@ async def execute_tryon_job(
                 "VTON provider failed to generate output image.",
             )
 
-        # Stage 4: postprocessing
+        # Stage 4: postprocessing (EXIF strip + safety filter + visible AI badge + C2PA/XMP)
         if await _advance("postprocessing", provider_job_id=provider_jid) is None:
             if provider_jid:
                 with suppress(Exception):
                     await vton_provider.cancel_tryon(provider_jid)
             return
 
-        clean_result_webp = await asyncio.to_thread(
-            _sanitize_provider_output_to_webp,
+        watermarked_webp = await asyncio.to_thread(
+            postprocess_and_watermark_tryon_output,
             provider_result.result_image_bytes,
         )
         result_key = generate_vton_result_object_key(user_id, job_id)
         await obj_storage.put_private_object(
             object_key=result_key,
-            data=clean_result_webp,
+            data=watermarked_webp,
             content_type="image/webp",
         )
 
@@ -340,7 +355,6 @@ async def execute_tryon_job(
             duration_ms=elapsed_ms,
         )
         if done_job is None:
-            # Job was cancelled concurrently right before completion; clean up orphan output.
             await obj_storage.delete_object(result_key)
 
     try:
@@ -350,12 +364,16 @@ async def execute_tryon_job(
             with suppress(Exception):
                 await vton_provider.cancel_tryon(tracked_provider_job_id[0])
         elapsed_ms = int((time.monotonic() - started_at) * 1000)
-        await _advance(
-            "failed",
-            provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
-            error_code="TRYON_TIMEOUT",
-            duration_ms=elapsed_ms,
-        )
+        if (
+            await _advance(
+                "failed",
+                provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
+                error_code="TRYON_TIMEOUT",
+                duration_ms=elapsed_ms,
+            )
+            is None
+        ):
+            await _settle_refund("TRYON_TIMEOUT")
     except asyncio.CancelledError:
         if tracked_provider_job_id:
             with suppress(Exception):
@@ -363,21 +381,29 @@ async def execute_tryon_job(
         raise
     except (AppError, TryOnProviderTransientError, TryOnProviderPermanentError) as exc:
         elapsed_ms = int((time.monotonic() - started_at) * 1000)
-        err_code = getattr(exc, "code", "TRYON_FAILED")
-        await _advance(
-            "failed",
-            provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
-            error_code=str(err_code),
-            duration_ms=elapsed_ms,
-        )
+        err_code = str(getattr(exc, "code", "TRYON_FAILED"))
+        if (
+            await _advance(
+                "failed",
+                provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
+                error_code=err_code,
+                duration_ms=elapsed_ms,
+            )
+            is None
+        ):
+            await _settle_refund(err_code)
     except Exception:
         elapsed_ms = int((time.monotonic() - started_at) * 1000)
-        await _advance(
-            "failed",
-            provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
-            error_code="TRYON_INTERNAL_ERROR",
-            duration_ms=elapsed_ms,
-        )
+        if (
+            await _advance(
+                "failed",
+                provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
+                error_code="TRYON_INTERNAL_ERROR",
+                duration_ms=elapsed_ms,
+            )
+            is None
+        ):
+            await _settle_refund("TRYON_INTERNAL_ERROR")
 
 
 class TryOnJobDispatcher(Protocol):
@@ -404,7 +430,9 @@ class InProcessTryOnJobDispatcher:
         provider: TryOnProvider | None = None,
         image_fetcher: SafeGarmentImageFetcher | None = None,
         event_bus: TryOnEventBus | None = None,
+        quota_service: TryOnQuotaService | None = None,
         worker_config: TryOnWorkerConfig | None = None,
+        auto_start: bool = True,
     ) -> None:
         self.queue_name = (
             worker_config.queue_name if worker_config else settings.tryon_queue_name
@@ -414,7 +442,9 @@ class InProcessTryOnJobDispatcher:
         self._provider = provider
         self._image_fetcher = image_fetcher
         self._event_bus = event_bus
+        self._quota_service = quota_service
         self._worker_config = worker_config
+        self.auto_start = auto_start
         self._tasks: dict[uuid.UUID, asyncio.Task[None]] = {}
 
     async def enqueue(
@@ -423,6 +453,8 @@ class InProcessTryOnJobDispatcher:
         *,
         garment_object_key: str | None = None,
     ) -> None:
+        if not self.auto_start:
+            return
         task = asyncio.create_task(
             execute_tryon_job(
                 job_id,
@@ -432,6 +464,7 @@ class InProcessTryOnJobDispatcher:
                 provider=self._provider,
                 image_fetcher=self._image_fetcher,
                 event_bus=self._event_bus,
+                quota_service=self._quota_service,
                 worker_config=self._worker_config,
             )
         )

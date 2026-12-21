@@ -4,6 +4,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+TRYON_DISCLAIMER_TR = (
+    "Bu görsel yapay zekâ ile üretilmiş tahmini bir duruştur; "
+    "gerçek beden ve kalıp uyumu için Beden Raporu esas alınmalıdır."
+)
+
 GarmentCategory = Literal["upper_body", "lower_body", "dresses"]
 
 TryOnJobState = Literal[
@@ -16,6 +21,8 @@ TryOnJobState = Literal[
     "failed",
     "cancelled",
 ]
+
+TryOnReportReason = Literal["inappropriate", "distorted", "wrong_garment", "other"]
 
 
 class TryOnCreateRequest(BaseModel):
@@ -33,6 +40,8 @@ class TryOnJobResponse(BaseModel):
     status: TryOnJobState
     stage: TryOnJobState
     provider_name: str
+    cached: bool = False
+    disclaimer_tr: str = TRYON_DISCLAIMER_TR
     result_object_key: str | None = None
     result_presigned_url: str | None = None
     expires_in_seconds: int | None = None
@@ -42,3 +51,16 @@ class TryOnJobResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
+
+
+class TryOnReportRequest(BaseModel):
+    reason: TryOnReportReason
+    description: str | None = Field(default=None, max_length=300)
+
+
+class TryOnReportResponse(BaseModel):
+    report_id: str
+    job_id: str
+    reason: TryOnReportReason
+    product_flagged_for_review: bool
+    created_at: datetime

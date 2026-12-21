@@ -627,7 +627,7 @@ paths:
               $ref: "#/components/schemas/TryOnCreateRequest"
       responses:
         "202":
-          description: Try-on job accepted into dedicated vton queue
+          description: Try-on job accepted into dedicated vton queue (or instant deduplicated cache hit)
           content:
             application/json:
               schema:
@@ -637,6 +637,8 @@ paths:
         "409":
           $ref: "#/components/responses/StandardError"
         "422":
+          $ref: "#/components/responses/StandardError"
+        "429":
           $ref: "#/components/responses/StandardError"
         default:
           $ref: "#/components/responses/StandardError"
@@ -710,6 +712,42 @@ paths:
             text/event-stream:
               schema:
                 type: string
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/try-on/{job_id}/report:
+    post:
+      tags: [tryon]
+      operationId: reportTryOnJobOutput
+      summary: Report inappropriate, distorted, or wrong-garment generative AI try-on output (Google Play AI policy)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TryOnReportRequest"
+      responses:
+        "201":
+          description: Generative AI output report recorded without PII
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TryOnReportResponse"
+        "403":
+          $ref: "#/components/responses/StandardError"
+        "404":
+          $ref: "#/components/responses/StandardError"
+        "409":
+          $ref: "#/components/responses/StandardError"
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -1546,6 +1584,8 @@ components:
         - status
         - stage
         - provider_name
+        - cached
+        - disclaimer_tr
         - cost_units
         - created_at
         - updated_at
@@ -1570,6 +1610,12 @@ components:
           $ref: "#/components/schemas/TryOnJobState"
         provider_name:
           type: string
+        cached:
+          type: boolean
+          default: false
+        disclaimer_tr:
+          type: string
+          example: Bu görsel yapay zekâ ile üretilmiş tahmini bir duruştur; gerçek beden ve kalıp uyumu için Beden Raporu esas alınmalıdır.
         result_object_key:
           type: string
           nullable: true
@@ -1598,6 +1644,39 @@ components:
           type: string
           format: date-time
           nullable: true
+
+    TryOnReportReason:
+      type: string
+      enum: [inappropriate, distorted, wrong_garment, other]
+
+    TryOnReportRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/components/schemas/TryOnReportReason"
+        description:
+          type: string
+          maxLength: 300
+          nullable: true
+
+    TryOnReportResponse:
+      type: object
+      required: [report_id, job_id, reason, product_flagged_for_review, created_at]
+      properties:
+        report_id:
+          type: string
+          format: uuid
+        job_id:
+          type: string
+          format: uuid
+        reason:
+          $ref: "#/components/schemas/TryOnReportReason"
+        product_flagged_for_review:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
 
     WardrobeItemCreateRequest:
       type: object

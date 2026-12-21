@@ -53,6 +53,7 @@ from app.services.tryon.worker import (
     TryOnWorkerConfig,
     get_tryon_dispatcher,
 )
+from app.services.tryon_quota import InMemoryTryOnQuotaService, get_tryon_quota_service
 
 
 def _make_test_image_bytes(
@@ -122,6 +123,7 @@ async def ctx() -> AsyncGenerator[Faz6TestContext, None]:
     photo_cache = InMemoryPhotoArtifactCache()
     provider = FakeTryOnProvider(poll_steps_before_ready=1, simulated_delay_seconds=0.01)
     event_bus = InMemoryTryOnEventBus()
+    quota_service = InMemoryTryOnQuotaService()
     image_fetcher = StubGarmentImageFetcher()
     worker_cfg = TryOnWorkerConfig(
         queue_name="vton",
@@ -136,6 +138,7 @@ async def ctx() -> AsyncGenerator[Faz6TestContext, None]:
         provider=provider,
         image_fetcher=image_fetcher,
         event_bus=event_bus,
+        quota_service=quota_service,
         worker_config=worker_cfg,
     )
 
@@ -151,6 +154,7 @@ async def ctx() -> AsyncGenerator[Faz6TestContext, None]:
     app.dependency_overrides[get_tryon_provider] = lambda: provider
     app.dependency_overrides[get_tryon_event_bus] = lambda: event_bus
     app.dependency_overrides[get_tryon_dispatcher] = lambda: dispatcher
+    app.dependency_overrides[get_tryon_quota_service] = lambda: quota_service
     app.dependency_overrides[get_rate_limiter] = lambda: InMemoryRateLimiter()
     app.dependency_overrides[get_sms_provider] = lambda: ConsoleSmsProvider()
 
@@ -319,7 +323,7 @@ async def test_e2e_tryon_pipeline_sse_completed_and_idempotency(ctx: Faz6TestCon
     assert status_body["cost_units"] == 1
     assert status_body["duration_ms"] is not None
     result_key = status_body["result_object_key"]
-    assert result_key == f"u/{user_id}/vton/{job_id}.webp"
+    assert result_key == f"tryon/{user_id}/{job_id}.webp"
 
     stored_bytes = await ctx.storage.get_private_object_bytes(
         requesting_user_id=user_id,
@@ -546,7 +550,23 @@ async def test_single_exponential_backoff_retry_and_hard_timeout(
     assert retry_status.json()["status"] == "done"
     assert retry_status.json()["garment_category"] == "lower_body"
 
-    # 2. Hard timeout (simulated 90s cap scaled to 0.12s) + SSE ping heartbeat
+    # 2. Hard timeout (simulated 90s cap scaled to 0.15s) + SSE ping heartbeat on a distinct product
+    async with ctx.session_maker() as session:
+        timeout_product = Product(
+            product_hash=hashlib.sha256(b"faz6-hard-timeout-distinct-product").hexdigest(),
+            normalized_url="https://www.trendyol.com/marka/timeout-ceket-p-99999",
+            title="Oversize Yün Kaban",
+            brand="StyloBrand",
+            category="Kaban",
+            image_url="https://cdn.dsmcdn.com/ty100/product/timeout-kaban.jpg",
+            source="link_jsonld",
+            confidence=0.95,
+        )
+        session.add(timeout_product)
+        await session.commit()
+        await session.refresh(timeout_product)
+        timeout_product_id = timeout_product.id
+
     monkeypatch.setattr(settings, "tryon_sse_heartbeat_seconds", 0.05)
     ctx.dispatcher._worker_config = TryOnWorkerConfig(
         queue_name="vton",
@@ -563,7 +583,7 @@ async def test_single_exponential_backoff_retry_and_hard_timeout(
             "Authorization": f"Bearer {token}",
             "Idempotency-Key": "idem-hard-timeout-90s-01",
         },
-        json={"product_id": str(product_id)},
+        json={"product_id": str(timeout_product_id)},
     )
     assert timeout_resp.status_code == 202
     timeout_job_id = timeout_resp.json()["job_id"]

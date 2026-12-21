@@ -70,6 +70,13 @@ class Settings(BaseSettings):
     tryon_retry_max_attempts: int = 1
     tryon_retry_backoff_seconds: float = 1.0
     tryon_sse_heartbeat_seconds: float = 15.0
+    tryon_daily_limit: int = 5
+    tryon_monthly_limit: int = 30
+    tryon_active_lock_ttl_seconds: int = 120
+    tryon_result_ttl_days: int = 30
+    tryon_dedup_window_days: int = 30
+    tryon_quality_flag_threshold: int = 3
+    tryon_output_max_skin_ratio: float = 0.65
     garment_image_max_bytes: int = 10 * 1024 * 1024
     garment_image_max_dimension: int = 1024
     product_image_extra_domains: str = (

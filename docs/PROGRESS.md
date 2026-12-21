@@ -1,8 +1,8 @@
 # PROGRESS (agent günceller, kısa tut)
 
 ## Durum
-- Aktif faz: 7 (Faz 0–6 tamamlandı)
-- Son tamamlanan task: F6-1..F6-8 (`docs/openapi.yaml` `/api/v1/try-on` + `/cancel` + SSE `/events` sözleşmesi, `TryOnProvider` + ticari lisanslı `FalFashnManagedTryOnProvider` + `FakeTryOnProvider`, `tryon_jobs` modeli + `0006_faz6_tryon_jobs` migrasyonu, atomik durum makinesi, SSRF/magic-byte/EXIF/1024px `garment_preprocessor.py`, ayrılmış `vton` ARQ kuyruğu + 90 sn sert zaman aşımı + 1 üstel geri çekilmeli retry + Redis Pub/Sub SSE yayını ve `test_tryon_pipeline_faz6.py`)
+- Aktif faz: 8 (Faz 0–7 tamamlandı)
+- Son tamamlanan task: F7-1..F7-8 (Redis Lua / `asyncio.Lock` atomik kota + tek-aktif-iş kilidi `tryon_quota.py`, 30 gün `(body_photo_hash, product_hash, garment_category)` tekilleştirme önbelleği, `cost_ledger` atomik iade garantisi, görünür `"AI ile üretildi • Tahmini görünüm"` filigranı + C2PA/XMP `trainedAlgorithmicMedia` + NSFW/bozuk çıktı güvenlik filtresi `postprocessor.py`, `tryon/{user_uuid}/{job_uuid}.webp` özel depolama + 30 gün TTL temizliği, `disclaimer_tr`, Google Play PII'sız `POST /api/v1/try-on/{job_id}/report` + kalite bayrağı ve `test_tryon_quota_security_faz7.py`)
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.
@@ -19,6 +19,7 @@
 - Android `FitReportScreen` alt barındaki "Üzerimde Gör (Sanal Kabin)" aksiyonu şimdilik `virtual_try_on/{productId}` yer tutucu rotasına yönlendirir (Faz 8'de gerçek Sanal Kabin ekranına bağlanacaktır).
 - VTON lisans doğrulaması (F6-1): `IDM-VTON` ağırlıkları `CC BY-NC-SA 4.0` (ticari kullanım dışı) lisanslı olduğundan üretimde kesinlikle kullanılmaz; yönetilen adaptör (`FalFashnManagedTryOnProvider`) ticari kullanıma açık özel model olan `fal-ai/fashn/tryon/v1.5` Queue REST API'sini kullanır ve kullanıcı fotoğrafı için public URL üretmek yerine HTTPS üzerinden geçici base64 data URI gönderir (`TRYON_PROVIDER=fake` yerel/test varsayılanıdır).
 - Asenkron VTON iş kuyruğu (F6-5) Docker/prod ortamında Redis tabanlı ARQ ayrılmış `vton` kuyruğu (`app.workers.vton_worker.WorkerSettings`) ve Redis Pub/Sub (`tryon:job:{id}:events`) üzerinde, yerel/test ortamında ise aynı `execute_tryon_job` hattını çalıştıran `InProcessTryOnJobDispatcher` + `InMemoryTryOnEventBus` üzerinde çalışır.
+- Faz 7 VTON kota ve kalite/maliyet özeti (F7-1..F7-8): Varsayılan kullanıcı kotaları `5/gün` ve `30/ay` (`1` eşzamanlı aktif iş), VTON çıktı anahtarı `tryon/{user_uuid}/{job_uuid}.webp` (`30 gün` TTL) ve otomatik kalite inceleme eşiği `3` bildirim olarak belirlendi. 10 farklı ürün denemesi (`4 upper_body`, `3 lower_body`, `3 dresses`) `640x960` WebP, sıfır EXIF, C2PA/XMP `trainedAlgorithmicMedia` ve görünür AI filigranıyla `%100` geçti; `fal-ai/fashn/tryon/v1.5` ticari birim maliyeti `~0.075 USD / üretim` (`5/gün` tavanında aktif kullanıcı başı azami `0.375 USD/gün`, 30 günlük `(foto, ürün)` tekilleştirme önbelleğiyle mükerrer denemelerde `0.00 USD`; yerel ortamda `TRYON_API_KEY` tanımlı olmadığından 10 uçtan uca deneme yerel adaptör + `FalFashnManagedTryOnProvider` protokol testiyle doğrulandı, canlı anahtar girildiğinde staging üzerinde birebir aynı hat çalışır).
 
 ## Açık sorunlar
-- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0006_faz6_tryon_jobs`) ve `pytest -q` (86/86) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.
+- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0007_faz7_quota_ledger_and_reports`) ve `pytest -q` (92/92) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.
