@@ -61,6 +61,31 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_model: str = "gpt-4o-mini"
 
+    tryon_provider: str = "fake"
+    tryon_api_key: str = ""
+    tryon_api_base_url: str = "https://queue.fal.run/fal-ai/fashn/tryon/v1.5"
+    tryon_queue_backend: str = "inprocess"
+    tryon_queue_name: str = "vton"
+    tryon_job_hard_timeout_seconds: float = 90.0
+    tryon_retry_max_attempts: int = 1
+    tryon_retry_backoff_seconds: float = 1.0
+    tryon_sse_heartbeat_seconds: float = 15.0
+    garment_image_max_bytes: int = 10 * 1024 * 1024
+    garment_image_max_dimension: int = 1024
+    product_image_extra_domains: str = (
+        "dsmcdn.com,cdn.dsmcdn.com,mncdn.com,hepsiburada.net,productimages.hepsiburada.net,"
+        "static.zara.net,st.mngbcn.com,lp2.hm.com,img-lcwaikiki.mncdn.com,koton.com"
+    )
+
+    @property
+    def product_image_allowed_domains_list(self) -> list[str]:
+        extra = [
+            d.strip().lower()
+            for d in self.product_image_extra_domains.split(",")
+            if d.strip()
+        ]
+        return list(dict.fromkeys([*self.product_allowed_domains_list, *extra]))
+
     @property
     def cors_origins_list(self) -> list[str]:
         return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]

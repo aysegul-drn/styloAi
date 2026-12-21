@@ -1,8 +1,8 @@
 # PROGRESS (agent günceller, kısa tut)
 
 ## Durum
-- Aktif faz: 5 (Faz 0–5 tamamlandı)
-- Son tamamlanan task: F5-1..F5-9 (`docs/openapi.yaml` fit report/feedback sözleşmesi, `fit_reports` & `fit_feedbacks` modelleri + `0005_faz5_fit_reports` migrasyonu, `fit_explanation_v1.md` + 4s timeout LLM adaptörü + `tone_guard.py` + `fallback_formatter.py`, Redis 7 gün + DB önbellekli `/api/v1/fit/report` + `/reports/{id}` + `/feedback` uçları, `test_fit_report_faz5.py`; Android `FitApiService`, `FitRepository`, `FitReportViewModel`, `FitReportScreen` animasyonlu skor halkası/beden seçici/bölgesel barlar/geri bildirim/Sanal Kabin köprüsü ve `FitReportViewModelTest`)
+- Aktif faz: 7 (Faz 0–6 tamamlandı)
+- Son tamamlanan task: F6-1..F6-8 (`docs/openapi.yaml` `/api/v1/try-on` + `/cancel` + SSE `/events` sözleşmesi, `TryOnProvider` + ticari lisanslı `FalFashnManagedTryOnProvider` + `FakeTryOnProvider`, `tryon_jobs` modeli + `0006_faz6_tryon_jobs` migrasyonu, atomik durum makinesi, SSRF/magic-byte/EXIF/1024px `garment_preprocessor.py`, ayrılmış `vton` ARQ kuyruğu + 90 sn sert zaman aşımı + 1 üstel geri çekilmeli retry + Redis Pub/Sub SSE yayını ve `test_tryon_pipeline_faz6.py`)
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.
@@ -17,6 +17,8 @@
 - Ürün çözümlemede `/api/v1/products/parse-link`, `/api/v1/products/parse-screenshot` ve `PATCH /api/v1/products/{product_id}` sözleşmesi `docs/openapi.yaml`'a eklendi; `AI_API_KEY` tanımlı değilken çevrimdışı `HeuristicProductAIExtractor` çalışır (düşük güvenle kullanıcı onayına düşer) ve ekran görüntüsü önbelleği 64-bit algısal `dHash` (`phash_<hex>`) kullanır.
 - Faz 5 rapor önbellek anahtarı `(user_id, profile_version, product_hash)` olarak kuruldu; `profile_version` kullanıcının `BodyProfile` ölçülerinden deterministik SHA-256 hash ile üretilir ve `region_fit_json` içinde beden değiştirme önizlemesi için tüm aday bedenlerin bölgesel sonuçları (`by_size`, `size_scores`) saklanır.
 - Android `FitReportScreen` alt barındaki "Üzerimde Gör (Sanal Kabin)" aksiyonu şimdilik `virtual_try_on/{productId}` yer tutucu rotasına yönlendirir (Faz 8'de gerçek Sanal Kabin ekranına bağlanacaktır).
+- VTON lisans doğrulaması (F6-1): `IDM-VTON` ağırlıkları `CC BY-NC-SA 4.0` (ticari kullanım dışı) lisanslı olduğundan üretimde kesinlikle kullanılmaz; yönetilen adaptör (`FalFashnManagedTryOnProvider`) ticari kullanıma açık özel model olan `fal-ai/fashn/tryon/v1.5` Queue REST API'sini kullanır ve kullanıcı fotoğrafı için public URL üretmek yerine HTTPS üzerinden geçici base64 data URI gönderir (`TRYON_PROVIDER=fake` yerel/test varsayılanıdır).
+- Asenkron VTON iş kuyruğu (F6-5) Docker/prod ortamında Redis tabanlı ARQ ayrılmış `vton` kuyruğu (`app.workers.vton_worker.WorkerSettings`) ve Redis Pub/Sub (`tryon:job:{id}:events`) üzerinde, yerel/test ortamında ise aynı `execute_tryon_job` hattını çalıştıran `InProcessTryOnJobDispatcher` + `InMemoryTryOnEventBus` üzerinde çalışır.
 
 ## Açık sorunlar
-- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0005_faz5_fit_reports`) ve `pytest -q` (73/73) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.
+- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0006_faz6_tryon_jobs`) ve `pytest -q` (86/86) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.

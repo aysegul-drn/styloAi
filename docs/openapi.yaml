@@ -603,34 +603,49 @@ paths:
         default:
           $ref: "#/components/responses/StandardError"
 
-  /api/v1/tryon/jobs:
+  /api/v1/try-on:
     post:
       tags: [tryon]
       operationId: createTryOnJob
-      summary: Enqueue virtual try-on job
+      summary: Validate consents and garment category, then enqueue an async virtual try-on job
       security:
         - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Client-generated idempotency key preventing duplicate VTON jobs
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/TryOnJobCreateRequest"
+              $ref: "#/components/schemas/TryOnCreateRequest"
       responses:
         "202":
-          description: Job accepted
+          description: Try-on job accepted into dedicated vton queue
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TryOnJobStatus"
+                $ref: "#/components/schemas/TryOnJobResponse"
+        "403":
+          $ref: "#/components/responses/StandardError"
+        "409":
+          $ref: "#/components/responses/StandardError"
+        "422":
+          $ref: "#/components/responses/StandardError"
         default:
           $ref: "#/components/responses/StandardError"
 
-  /api/v1/tryon/jobs/{job_id}:
+  /api/v1/try-on/{job_id}:
     get:
       tags: [tryon]
       operationId: getTryOnJob
-      summary: Get virtual try-on job status and short-lived result URL
+      summary: Get virtual try-on job status and short-lived presigned result URL when done
       security:
         - bearerAuth: []
       parameters:
@@ -639,13 +654,62 @@ paths:
           required: true
           schema:
             type: string
+            format: uuid
       responses:
         "200":
           description: Try-on job status
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TryOnJobStatus"
+                $ref: "#/components/schemas/TryOnJobResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/try-on/{job_id}/cancel:
+    post:
+      tags: [tryon]
+      operationId: cancelTryOnJob
+      summary: Cancel a queued or running virtual try-on job
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Cancelled try-on job status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TryOnJobResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/try-on/{job_id}/events:
+    get:
+      tags: [tryon]
+      operationId: streamTryOnJobEvents
+      summary: Server-Sent Events (SSE) progress stream emitting stage_changed, completed, failed, and ping
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: SSE event stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -1441,27 +1505,99 @@ components:
           type: string
           format: date-time
 
-    TryOnJobCreateRequest:
+    GarmentCategory:
+      type: string
+      enum: [upper_body, lower_body, dresses]
+
+    TryOnJobState:
+      type: string
+      enum:
+        - queued
+        - preprocessing
+        - parsing_garment
+        - fitting
+        - postprocessing
+        - done
+        - failed
+        - cancelled
+
+    TryOnCreateRequest:
       type: object
-      required: [product_id, body_photo_object_key]
+      required: [product_id]
       properties:
         product_id:
           type: string
-        body_photo_object_key:
+          format: uuid
+        body_photo_id:
           type: string
+          format: uuid
+          nullable: true
+        garment_object_key:
+          type: string
+          nullable: true
 
-    TryOnJobStatus:
+    TryOnJobResponse:
       type: object
-      required: [job_id, status]
+      required:
+        - job_id
+        - body_photo_id
+        - product_hash
+        - garment_category
+        - status
+        - stage
+        - provider_name
+        - cost_units
+        - created_at
+        - updated_at
       properties:
         job_id:
           type: string
-        status:
+          format: uuid
+        product_id:
           type: string
-          enum: [queued, processing, completed, failed]
+          format: uuid
+          nullable: true
+        body_photo_id:
+          type: string
+          format: uuid
+        product_hash:
+          type: string
+        garment_category:
+          $ref: "#/components/schemas/GarmentCategory"
+        status:
+          $ref: "#/components/schemas/TryOnJobState"
+        stage:
+          $ref: "#/components/schemas/TryOnJobState"
+        provider_name:
+          type: string
+        result_object_key:
+          type: string
+          nullable: true
         result_presigned_url:
           type: string
           format: uri
+          nullable: true
+        expires_in_seconds:
+          type: integer
+          nullable: true
+        error_code:
+          type: string
+          nullable: true
+        cost_units:
+          type: integer
+        duration_ms:
+          type: integer
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
 
     WardrobeItemCreateRequest:
       type: object

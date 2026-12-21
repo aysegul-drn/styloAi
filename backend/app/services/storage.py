@@ -32,6 +32,10 @@ def generate_body_photo_object_key(user_id: uuid.UUID) -> str:
     return f"u/{user_id}/{secrets.token_hex(16)}.webp"
 
 
+def generate_vton_result_object_key(user_id: uuid.UUID, job_id: uuid.UUID) -> str:
+    return f"u/{user_id}/vton/{job_id}.webp"
+
+
 def user_object_prefix(user_id: uuid.UUID) -> str:
     return f"u/{user_id}/"
 
@@ -71,6 +75,13 @@ class ObjectStorage(Protocol):
     ) -> None: ...
 
     async def object_exists(self, object_key: str) -> bool: ...
+
+    async def get_private_object_bytes(
+        self,
+        *,
+        requesting_user_id: uuid.UUID,
+        object_key: str,
+    ) -> bytes: ...
 
     async def create_presigned_download_url(
         self,
@@ -116,6 +127,22 @@ class EncryptedMemoryObjectStorage:
 
     async def object_exists(self, object_key: str) -> bool:
         return object_key in self._objects
+
+    async def get_private_object_bytes(
+        self,
+        *,
+        requesting_user_id: uuid.UUID,
+        object_key: str,
+    ) -> bytes:
+        assert_user_owns_object_key(requesting_user_id, object_key)
+        blob = self._objects.get(object_key)
+        if blob is None:
+            raise AppError(
+                code="OBJECT_NOT_FOUND",
+                message="İstenen görsel nesnesi bulunamadı.",
+                status_code=404,
+            )
+        return self._fernet.decrypt(blob.ciphertext)
 
     async def create_presigned_download_url(
         self,
@@ -209,6 +236,30 @@ class S3PrivateObjectStorage:
                 return False
 
         return await asyncio.to_thread(_head)
+
+    async def get_private_object_bytes(
+        self,
+        *,
+        requesting_user_id: uuid.UUID,
+        object_key: str,
+    ) -> bytes:
+        from botocore.exceptions import ClientError  # type: ignore[import-untyped]
+
+        assert_user_owns_object_key(requesting_user_id, object_key)
+
+        def _get() -> bytes:
+            try:
+                resp = self._client.get_object(Bucket=self.bucket_name, Key=object_key)
+                body = resp["Body"].read()
+                return bytes(body)
+            except ClientError as exc:
+                raise AppError(
+                    code="OBJECT_NOT_FOUND",
+                    message="İstenen görsel nesnesi bulunamadı.",
+                    status_code=404,
+                ) from exc
+
+        return await asyncio.to_thread(_get)
 
     async def create_presigned_download_url(
         self,
