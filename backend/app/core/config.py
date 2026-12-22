@@ -61,6 +61,13 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_model: str = "gpt-4o-mini"
 
+    outfit_cache_ttl_seconds: int = 7 * 86400
+    outfit_llm_timeout_seconds: float = 4.0
+    affiliate_enabled: bool = False
+    affiliate_trendyol_param: str = ""
+    affiliate_hepsiburada_param: str = ""
+    affiliate_boyner_param: str = ""
+
     tryon_provider: str = "fake"
     tryon_api_key: str = ""
     tryon_api_base_url: str = "https://queue.fal.run/fal-ai/fashn/tryon/v1.5"

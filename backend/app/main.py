@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth import router as auth_router
 from app.api.fit import router as fit_router
 from app.api.health import router as health_router
+from app.api.outfits import router as outfits_router
 from app.api.products import router as products_router
 from app.api.tryon import router as tryon_router
 from app.api.users import router as users_router
@@ -55,6 +56,7 @@ def create_app() -> FastAPI:
     application.include_router(users_router)
     application.include_router(products_router)
     application.include_router(fit_router)
+    application.include_router(outfits_router)
     application.include_router(tryon_router)
     return application
 
