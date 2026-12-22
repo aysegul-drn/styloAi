@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.db.session import AsyncSessionLocal
 from app.models.auth import User
 from app.models.body import BodyPhoto
+from app.models.tryon import TryOnJob
 from app.services.audit import record_audit_event
 from app.services.storage import (
     ObjectStorage,
@@ -61,6 +62,42 @@ async def purge_inactive_user_photos(
     return len(stale_user_ids)
 
 
+async def purge_expired_tryon_artifacts(
+    session: AsyncSession,
+    *,
+    storage: ObjectStorage,
+    now: datetime | None = None,
+    ttl_days: int | None = None,
+) -> int:
+    """F7-5: Purge VTON result objects older than 30 days TTL from private storage."""
+    ref_now = now or datetime.now(UTC)
+    days = ttl_days if ttl_days is not None else settings.tryon_result_ttl_days
+    cutoff = ref_now - timedelta(days=days)
+
+    age_anchor = func.coalesce(TryOnJob.completed_at, TryOnJob.created_at)
+    stmt = select(TryOnJob).where(
+        TryOnJob.result_object_key.is_not(None),
+        age_anchor <= cutoff,
+    )
+    expired_jobs = list((await session.execute(stmt)).scalars().all())
+    if not expired_jobs:
+        return 0
+
+    for job in expired_jobs:
+        if job.result_object_key:
+            await storage.delete_object(job.result_object_key)
+        job.result_object_key = None
+        record_audit_event(
+            session,
+            event_type="tryon_artifact_ttl_purged",
+            user_id=job.user_id,
+            metadata={"ttl_days": days},
+        )
+
+    await session.commit()
+    return len(expired_jobs)
+
+
 async def retention_scheduler_loop(stop_event: asyncio.Event) -> None:
     """Periodic background retention sweep when enabled via settings."""
     interval = max(60, settings.retention_sweep_interval_seconds)
@@ -73,6 +110,10 @@ async def retention_scheduler_loop(stop_event: asyncio.Event) -> None:
                     session,
                     storage=storage,
                     cache=cache,
+                )
+                await purge_expired_tryon_artifacts(
+                    session,
+                    storage=storage,
                 )
         except Exception:
             # Never log PII; transient DB/storage errors retry on next sweep

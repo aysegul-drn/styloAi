@@ -2,7 +2,7 @@
 
 Security invariants:
 - Never generate public URLs or set public ACLs.
-- Object keys follow `u/{user_uuid}/{random}.webp` (and `u/{user_uuid}/vton/...` derivatives).
+- Object keys follow `u/{user_uuid}/{random}.webp` and `tryon/{user_uuid}/{job_uuid}.webp`.
 - Cross-user access raises 403 `FORBIDDEN_OBJECT_ACCESS`.
 """
 
@@ -26,26 +26,36 @@ from app.core.config import settings
 from app.core.errors import AppError
 from app.core.security import hmac_digest
 from app.models.body import BodyPhoto
+from app.models.tryon import TryOnJob
 
 
 def generate_body_photo_object_key(user_id: uuid.UUID) -> str:
     return f"u/{user_id}/{secrets.token_hex(16)}.webp"
 
 
+def generate_vton_result_object_key(user_id: uuid.UUID, job_id: uuid.UUID) -> str:
+    return f"tryon/{user_id}/{job_id}.webp"
+
+
 def user_object_prefix(user_id: uuid.UUID) -> str:
     return f"u/{user_id}/"
 
 
+def user_tryon_object_prefix(user_id: uuid.UUID) -> str:
+    return f"tryon/{user_id}/"
+
+
 def assert_user_owns_object_key(user_id: uuid.UUID, object_key: str) -> None:
     cleaned = object_key.strip()
-    expected_prefix = user_object_prefix(user_id)
+    allowed_prefixes = (user_object_prefix(user_id), user_tryon_object_prefix(user_id))
+    matched_prefix = next((p for p in allowed_prefixes if cleaned.startswith(p)), None)
     if (
         not cleaned
         or cleaned.startswith("/")
         or "\\" in cleaned
         or ".." in cleaned.split("/")
-        or not cleaned.startswith(expected_prefix)
-        or len(cleaned) <= len(expected_prefix)
+        or matched_prefix is None
+        or len(cleaned) <= len(matched_prefix)
     ):
         raise AppError(
             code="FORBIDDEN_OBJECT_ACCESS",
@@ -71,6 +81,13 @@ class ObjectStorage(Protocol):
     ) -> None: ...
 
     async def object_exists(self, object_key: str) -> bool: ...
+
+    async def get_private_object_bytes(
+        self,
+        *,
+        requesting_user_id: uuid.UUID,
+        object_key: str,
+    ) -> bytes: ...
 
     async def create_presigned_download_url(
         self,
@@ -116,6 +133,22 @@ class EncryptedMemoryObjectStorage:
 
     async def object_exists(self, object_key: str) -> bool:
         return object_key in self._objects
+
+    async def get_private_object_bytes(
+        self,
+        *,
+        requesting_user_id: uuid.UUID,
+        object_key: str,
+    ) -> bytes:
+        assert_user_owns_object_key(requesting_user_id, object_key)
+        blob = self._objects.get(object_key)
+        if blob is None:
+            raise AppError(
+                code="OBJECT_NOT_FOUND",
+                message="İstenen görsel nesnesi bulunamadı.",
+                status_code=404,
+            )
+        return self._fernet.decrypt(blob.ciphertext)
 
     async def create_presigned_download_url(
         self,
@@ -209,6 +242,30 @@ class S3PrivateObjectStorage:
                 return False
 
         return await asyncio.to_thread(_head)
+
+    async def get_private_object_bytes(
+        self,
+        *,
+        requesting_user_id: uuid.UUID,
+        object_key: str,
+    ) -> bytes:
+        from botocore.exceptions import ClientError  # type: ignore[import-untyped]
+
+        assert_user_owns_object_key(requesting_user_id, object_key)
+
+        def _get() -> bytes:
+            try:
+                resp = self._client.get_object(Bucket=self.bucket_name, Key=object_key)
+                body = resp["Body"].read()
+                return bytes(body)
+            except ClientError as exc:
+                raise AppError(
+                    code="OBJECT_NOT_FOUND",
+                    message="İstenen görsel nesnesi bulunamadı.",
+                    status_code=404,
+                ) from exc
+
+        return await asyncio.to_thread(_get)
 
     async def create_presigned_download_url(
         self,
@@ -368,7 +425,9 @@ async def purge_user_photo_and_derivatives(
     ).scalar_one_or_none()
 
     await storage.delete_prefix(user_object_prefix(user_id))
+    await storage.delete_prefix(user_tryon_object_prefix(user_id))
     await cache.invalidate_user(user_id)
+    await session.execute(delete(TryOnJob).where(TryOnJob.user_id == user_id))
 
     if existing is not None:
         await session.execute(delete(BodyPhoto).where(BodyPhoto.user_id == user_id))

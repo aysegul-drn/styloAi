@@ -5,6 +5,7 @@ data class ApiError(
     val message: String,
     val requestId: String? = null,
     val httpStatus: Int? = null,
+    val missingFields: List<String> = emptyList(),
 )
 
 sealed interface ApiResult<out T> {

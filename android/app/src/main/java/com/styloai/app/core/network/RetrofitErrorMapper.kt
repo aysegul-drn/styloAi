@@ -45,6 +45,7 @@ class RetrofitErrorMapper @Inject constructor(
                     message = parsed.error.message,
                     requestId = parsed.error.requestId?.takeIf { it.isNotBlank() } ?: headerRequestId,
                     httpStatus = statusCode,
+                    missingFields = parsed.error.missingFields.orEmpty(),
                 )
             }
         }
