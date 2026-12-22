@@ -45,6 +45,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.styloai.app.feature.fit.data.FitReportResponseDto
 import com.styloai.app.feature.fit.data.RegionFitDetailDto
+import com.styloai.app.feature.outfits.ui.OutfitCarouselSection
+import com.styloai.app.feature.outfits.ui.OutfitOccasionOption
+import com.styloai.app.feature.outfits.ui.OutfitRecommendUiState
 import com.styloai.app.ui.theme.EarthBrown
 import com.styloai.app.ui.theme.EarthBrownContainer
 import com.styloai.app.ui.theme.ForestGreen
@@ -67,6 +70,9 @@ fun FitReportScreen(
     onNavigateToMissingMeasurements: () -> Unit,
     onNavigateToVirtualTryOn: (String) -> Unit,
     onNavigateBack: () -> Unit,
+    outfitState: OutfitRecommendUiState = OutfitRecommendUiState(),
+    onLoadOutfits: (String) -> Unit = {},
+    onSelectOutfitOccasion: (OutfitOccasionOption) -> Unit = {},
 ) {
     LaunchedEffect(productId) {
         onLoadReport(productId)
@@ -176,6 +182,13 @@ fun FitReportScreen(
                     state = state,
                     onFeedbackNoteChange = onFeedbackNoteChange,
                     onSubmitFeedback = onSubmitFeedback,
+                )
+
+                OutfitCarouselSection(
+                    productHash = report.productHash,
+                    state = outfitState,
+                    onLoadForProduct = onLoadOutfits,
+                    onSelectOccasion = onSelectOutfitOccasion,
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

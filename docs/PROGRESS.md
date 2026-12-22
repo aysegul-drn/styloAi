@@ -1,8 +1,8 @@
 # PROGRESS (agent günceller, kısa tut)
 
 ## Durum
-- Aktif faz: 9 (Faz 0–8 tamamlandı)
-- Son tamamlanan task: F8-1..F8-8 (Android Sihirli Kabin: `TryOnApiService`/`TryOnSseClient`/`TryOnRepository` UUID `Idempotency-Key` + SSE → polling fallback, `TryOnViewModel` + `TryOnViewModelTest` kota/KVKK rıza/aşama/iptal/iade/rapor durum makinesi, shimmer bekleme ekranı + 6 sn stil ipuçları, `TryOnBackgroundWorker` + `TryOnNotificationHelper` + deep-link yönlendirme, 60fps senkron zoom'lu/TalkBack uyumlu `BeforeAfterSlider`, beden rozeti + dürüstlük şeridi, `FileProvider` ile presigned URL sızdırmayan paylaşım/kaydetme ve Google Play AI içerik bildirme `ModalBottomSheet`)
+- Aktif faz: 10 (Faz 0–9 tamamlandı)
+- Son tamamlanan task: F9-1..F9-8 (Kural Tabanlı Kombin Motoru & Pazaryeri Yönlendirme: `outfit_rules.py` 4 ana kategori matrisi + mevsim/ortam filtreleri, `color_harmony.py` deterministik HSL renk uyumu + kapsül nötr etiketler, `outfit_query_v1.md` + `OutfitQueryService` LLM/fallback 3–6 kelimelik TR sorgu üreteci + 7 günlük `(product_hash, occasion)` önbellek, `marketplaces.py` Trendyol/Hepsiburada/Boyner arama URL/deep link şablonları + `"Fiyatı mağazada gör"`/affiliate şeffaflık kuralı, `POST /api/v1/outfits/recommend` sözleşmesi/uç noktası + `test_outfit_engine_faz9.py`; Android `OutfitApiService`/`OutfitRepository`/`OutfitRecommendViewModel` + `OutfitRecommendViewModelTest`, `OutfitCarouselSection` + `MarketplaceLinkLauncher` ve `FitReportScreen`/`StyloNavHost` entegrasyonu)
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.
@@ -22,4 +22,4 @@
 - Faz 7 VTON kota ve kalite/maliyet özeti (F7-1..F7-8): Varsayılan kullanıcı kotaları `5/gün` ve `30/ay` (`1` eşzamanlı aktif iş), VTON çıktı anahtarı `tryon/{user_uuid}/{job_uuid}.webp` (`30 gün` TTL) ve otomatik kalite inceleme eşiği `3` bildirim olarak belirlendi. 10 farklı ürün denemesi (`4 upper_body`, `3 lower_body`, `3 dresses`) `640x960` WebP, sıfır EXIF, C2PA/XMP `trainedAlgorithmicMedia` ve görünür AI filigranıyla `%100` geçti; `fal-ai/fashn/tryon/v1.5` ticari birim maliyeti `~0.075 USD / üretim` (`5/gün` tavanında aktif kullanıcı başı azami `0.375 USD/gün`, 30 günlük `(foto, ürün)` tekilleştirme önbelleğiyle mükerrer denemelerde `0.00 USD`; yerel ortamda `TRYON_API_KEY` tanımlı olmadığından 10 uçtan uca deneme yerel adaptör + `FalFashnManagedTryOnProvider` protokol testiyle doğrulandı, canlı anahtar girildiğinde staging üzerinde birebir aynı hat çalışır).
 
 ## Açık sorunlar
-- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0007_faz7_quota_ledger_and_reports`) ve `pytest -q` (92/92) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.
+- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0007_faz7_quota_ledger_and_reports`) ve `pytest -q` (96/96) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.

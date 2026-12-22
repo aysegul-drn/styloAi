@@ -32,6 +32,7 @@ import com.styloai.app.feature.auth.ui.OtpScreen
 import com.styloai.app.feature.auth.ui.RegisterScreen
 import com.styloai.app.feature.fit.ui.FitReportScreen
 import com.styloai.app.feature.fit.ui.FitReportViewModel
+import com.styloai.app.feature.outfits.ui.OutfitRecommendViewModel
 import com.styloai.app.feature.product.domain.SharedProductInput
 import com.styloai.app.feature.product.ui.ProductConfirmScreen
 import com.styloai.app.feature.product.ui.ProductParseViewModel
@@ -255,7 +256,9 @@ fun StyloNavHost(
         ) { backStackEntry ->
             val productId = backStackEntry.arguments?.getString("productId").orEmpty()
             val fitViewModel: FitReportViewModel = hiltViewModel()
+            val outfitViewModel: OutfitRecommendViewModel = hiltViewModel()
             val state by fitViewModel.uiState.collectAsStateWithLifecycle()
+            val outfitState by outfitViewModel.uiState.collectAsStateWithLifecycle()
             FitReportScreen(
                 productId = productId,
                 state = state,
@@ -271,6 +274,9 @@ fun StyloNavHost(
                     navController.navigate(StyloRoutes.virtualTryOnRoute(id))
                 },
                 onNavigateBack = { navController.popBackStack() },
+                outfitState = outfitState,
+                onLoadOutfits = outfitViewModel::loadForProduct,
+                onSelectOutfitOccasion = outfitViewModel::selectOccasion,
             )
         }
 

@@ -751,6 +751,33 @@ paths:
         default:
           $ref: "#/components/responses/StandardError"
 
+  /api/v1/outfits/recommend:
+    post:
+      tags: [outfits]
+      operationId: recommendComplementaryOutfits
+      summary: Recommend 3 deterministic color/category-matched complementary items with marketplace search links
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OutfitRecommendRequest"
+      responses:
+        "200":
+          description: 3 complementary outfit cards with Turkish search queries and transparent marketplace links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutfitRecommendResponse"
+        "404":
+          $ref: "#/components/responses/StandardError"
+        "422":
+          $ref: "#/components/responses/StandardError"
+        default:
+          $ref: "#/components/responses/StandardError"
+
   /api/v1/wardrobe/items:
     get:
       tags: [wardrobe]
@@ -1706,6 +1733,155 @@ components:
         image_presigned_url:
           type: string
           format: uri
+
+    OutfitRecommendOccasion:
+      type: string
+      enum: [casual, office, evening]
+
+    OutfitRecommendSeason:
+      type: string
+      enum: [yaz, kis, mevsimlik]
+
+    OutfitMarketplaceLink:
+      type: object
+      required:
+        - store_id
+        - store_name
+        - app_deep_link
+        - web_fallback_url
+        - is_affiliate
+        - price_display
+      properties:
+        store_id:
+          type: string
+          example: trendyol
+        store_name:
+          type: string
+          example: Trendyol
+        app_deep_link:
+          type: string
+        web_fallback_url:
+          type: string
+          format: uri
+        is_affiliate:
+          type: boolean
+        affiliate_disclosure_tr:
+          type: string
+          nullable: true
+          example: İş birliği bağlantısı — bu bağlantıdan alışveriş yaparsanız ek ücret ödemeden uygulamamıza destek olabilirsiniz.
+        price_display:
+          type: string
+          example: Fiyatı mağazada gör
+
+    OutfitSuggestionCard:
+      type: object
+      required:
+        - slot
+        - category_label_tr
+        - harmony_type
+        - harmony_label_tr
+        - target_colors
+        - primary_hex
+        - search_query_tr
+        - rationale_tr
+        - price_display
+        - is_affiliate
+        - marketplace_links
+      properties:
+        slot:
+          type: string
+          enum: [upper, lower, shoes, bag, outerwear]
+        category_label_tr:
+          type: string
+          example: Pantolon
+        harmony_type:
+          type: string
+          enum: [complementary, analogous, monochromatic, capsule_neutral]
+        harmony_label_tr:
+          type: string
+          example: Toprak & Ekru Nötr Dengesi
+        target_colors:
+          type: array
+          items:
+            type: string
+        primary_hex:
+          type: string
+          example: "#F3EDE2"
+        search_query_tr:
+          type: string
+          example: yüksek bel ekru keten bol paça pantolon
+        rationale_tr:
+          type: string
+        price_display:
+          type: string
+          example: Fiyatı mağazada gör
+        is_affiliate:
+          type: boolean
+        affiliate_disclosure_tr:
+          type: string
+          nullable: true
+        marketplace_links:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutfitMarketplaceLink"
+
+    OutfitRecommendRequest:
+      type: object
+      properties:
+        product_hash:
+          type: string
+          nullable: true
+        product:
+          $ref: "#/components/schemas/ParsedProductPayload"
+          nullable: true
+        dominant_color:
+          type: string
+          nullable: true
+          example: lacivert
+        occasion:
+          $ref: "#/components/schemas/OutfitRecommendOccasion"
+          default: casual
+        season:
+          $ref: "#/components/schemas/OutfitRecommendSeason"
+          nullable: true
+
+    OutfitRecommendResponse:
+      type: object
+      required:
+        - product_hash
+        - anchor_category
+        - dominant_color
+        - anchor_hex
+        - occasion
+        - season
+        - query_source
+        - cache_hit
+        - items
+      properties:
+        product_hash:
+          type: string
+        anchor_category:
+          type: string
+          enum: [upper, lower, dress, outerwear]
+        dominant_color:
+          type: string
+        anchor_hex:
+          type: string
+        occasion:
+          $ref: "#/components/schemas/OutfitRecommendOccasion"
+        season:
+          $ref: "#/components/schemas/OutfitRecommendSeason"
+        query_source:
+          type: string
+          enum: [llm, fallback]
+        cache_hit:
+          type: boolean
+        items:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/OutfitSuggestionCard"
 
     OutfitRecommendationRequest:
       type: object
