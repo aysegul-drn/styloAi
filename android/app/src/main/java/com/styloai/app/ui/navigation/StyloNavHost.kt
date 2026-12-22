@@ -13,20 +13,25 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.styloai.app.feature.auth.ui.AuthViewModel
 import com.styloai.app.feature.auth.ui.ForgotPasswordScreen
 import com.styloai.app.feature.auth.ui.LoginScreen
 import com.styloai.app.feature.auth.ui.OtpScreen
 import com.styloai.app.feature.auth.ui.RegisterScreen
+import com.styloai.app.feature.fit.ui.FitReportScreen
+import com.styloai.app.feature.fit.ui.FitReportViewModel
 import com.styloai.app.feature.product.domain.SharedProductInput
 import com.styloai.app.feature.product.ui.ProductConfirmScreen
 import com.styloai.app.feature.product.ui.ProductParseViewModel
@@ -35,6 +40,24 @@ import com.styloai.app.feature.profile.ui.BodyProfileViewModel
 import com.styloai.app.feature.profile.ui.MeasurementStepperScreen
 import com.styloai.app.feature.settings.ui.SettingsScreen
 import com.styloai.app.feature.settings.ui.SettingsViewModel
+import com.styloai.app.feature.tryon.ui.TryOnScreen
+import com.styloai.app.feature.tryon.ui.TryOnViewModel
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+
+data class TryOnDeepLink(
+    val productId: String,
+    val jobId: String,
+)
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface StyloNavEntryPoint {
+    fun okHttpClient(): OkHttpClient
+}
 
 object StyloRoutes {
     const val LOGIN = "login"
@@ -45,19 +68,35 @@ object StyloRoutes {
     const val BODY_PROFILE = "body_profile"
     const val BODY_PHOTO = "body_photo"
     const val PRODUCT_PARSE = "product_parse"
+    const val FIT_REPORT = "fit_report/{productId}"
+    const val VIRTUAL_TRY_ON = "virtual_try_on/{productId}?jobId={jobId}"
     const val SETTINGS = "settings"
+
+    fun fitReportRoute(productId: String): String = "fit_report/$productId"
+    fun virtualTryOnRoute(productId: String, jobId: String? = null): String =
+        if (jobId.isNullOrBlank()) {
+            "virtual_try_on/$productId"
+        } else {
+            "virtual_try_on/$productId?jobId=$jobId"
+        }
 }
 
 @Composable
 fun StyloNavHost(
     pendingSharedInput: SharedProductInput? = null,
     onConsumeSharedInput: () -> Unit = {},
+    pendingTryOnDeepLink: TryOnDeepLink? = null,
+    onConsumeTryOnDeepLink: () -> Unit = {},
 ) {
     val navController = rememberNavController()
     val authViewModel: AuthViewModel = hiltViewModel()
     val isLoggedIn = authViewModel.hasActiveSession()
     val startDestination = when {
         !isLoggedIn -> StyloRoutes.LOGIN
+        pendingTryOnDeepLink != null -> StyloRoutes.virtualTryOnRoute(
+            productId = pendingTryOnDeepLink.productId.ifBlank { "unknown" },
+            jobId = pendingTryOnDeepLink.jobId,
+        )
         pendingSharedInput != null -> StyloRoutes.PRODUCT_PARSE
         else -> StyloRoutes.HOME
     }
@@ -67,6 +106,20 @@ fun StyloNavHost(
             navController.navigate(StyloRoutes.PRODUCT_PARSE) {
                 launchSingleTop = true
             }
+        }
+    }
+
+    LaunchedEffect(pendingTryOnDeepLink, isLoggedIn) {
+        if (pendingTryOnDeepLink != null && authViewModel.hasActiveSession()) {
+            navController.navigate(
+                StyloRoutes.virtualTryOnRoute(
+                    productId = pendingTryOnDeepLink.productId.ifBlank { "unknown" },
+                    jobId = pendingTryOnDeepLink.jobId,
+                ),
+            ) {
+                launchSingleTop = true
+            }
+            onConsumeTryOnDeepLink()
         }
     }
 
@@ -183,6 +236,90 @@ fun StyloNavHost(
                 onPickScreenshotBytes = productViewModel::parseScreenshot,
                 onUpdateForm = productViewModel::updateForm,
                 onConfirmSave = productViewModel::confirmAndSave,
+                onOpenFitReport = { productId ->
+                    navController.navigate(StyloRoutes.fitReportRoute(productId))
+                },
+                onNavigateBack = {
+                    if (!navController.popBackStack()) {
+                        navController.navigate(StyloRoutes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                },
+            )
+        }
+
+        composable(
+            route = StyloRoutes.FIT_REPORT,
+            arguments = listOf(navArgument("productId") { type = NavType.StringType }),
+        ) { backStackEntry ->
+            val productId = backStackEntry.arguments?.getString("productId").orEmpty()
+            val fitViewModel: FitReportViewModel = hiltViewModel()
+            val state by fitViewModel.uiState.collectAsStateWithLifecycle()
+            FitReportScreen(
+                productId = productId,
+                state = state,
+                onLoadReport = fitViewModel::loadReportForProduct,
+                onSelectSize = fitViewModel::selectSize,
+                onFeedbackNoteChange = fitViewModel::updateFeedbackNote,
+                onSubmitFeedback = fitViewModel::submitFeedback,
+                onNavigateToMissingMeasurements = {
+                    fitViewModel.consumeMissingMeasurementsNavigation()
+                    navController.navigate(StyloRoutes.BODY_PROFILE)
+                },
+                onNavigateToVirtualTryOn = { id ->
+                    navController.navigate(StyloRoutes.virtualTryOnRoute(id))
+                },
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = StyloRoutes.VIRTUAL_TRY_ON,
+            arguments = listOf(
+                navArgument("productId") { type = NavType.StringType },
+                navArgument("jobId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            val rawProductId = backStackEntry.arguments?.getString("productId").orEmpty()
+            val productId = if (rawProductId == "unknown") "" else rawProductId
+            val existingJobId = backStackEntry.arguments?.getString("jobId")
+            val tryOnViewModel: TryOnViewModel = hiltViewModel()
+            val state by tryOnViewModel.uiState.collectAsStateWithLifecycle()
+            val context = LocalContext.current
+            val okHttpClient = remember(context) {
+                EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    StyloNavEntryPoint::class.java,
+                ).okHttpClient()
+            }
+
+            TryOnScreen(
+                productId = productId,
+                existingJobId = existingJobId,
+                state = state,
+                httpClient = okHttpClient,
+                onInitialize = tryOnViewModel::initialize,
+                onRetry = { tryOnViewModel.startTryOn(productId, forceNewIdempotencyKey = true) },
+                onCancel = tryOnViewModel::cancelActiveJob,
+                onGrantConsents = tryOnViewModel::grantRequiredConsentsAndRetry,
+                onDismissConsentDialog = tryOnViewModel::dismissConsentDialog,
+                onOpenReportSheet = tryOnViewModel::openReportSheet,
+                onDismissReportSheet = tryOnViewModel::dismissReportSheet,
+                onSubmitReport = tryOnViewModel::submitReport,
+                onAddToWardrobe = tryOnViewModel::onAddToWardrobeClicked,
+                onConsumeTransientMessages = tryOnViewModel::consumeTransientMessages,
+                onNavigateToFitReport = { id ->
+                    if (id.isNotBlank()) {
+                        navController.navigate(StyloRoutes.fitReportRoute(id))
+                    } else {
+                        navController.popBackStack()
+                    }
+                },
                 onNavigateBack = {
                     if (!navController.popBackStack()) {
                         navController.navigate(StyloRoutes.HOME) {

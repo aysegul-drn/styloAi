@@ -17,4 +17,6 @@ data class ErrorDetailDto(
     val message: String,
     @Json(name = "request_id")
     val requestId: String? = null,
+    @Json(name = "missing_fields")
+    val missingFields: List<String>? = null,
 )

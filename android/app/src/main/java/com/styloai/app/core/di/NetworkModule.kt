@@ -15,12 +15,18 @@ import com.styloai.app.feature.auth.data.AuthGateway
 import com.styloai.app.feature.auth.data.AuthRefreshRequestDto
 import com.styloai.app.feature.auth.data.AuthRepository
 import com.styloai.app.feature.auth.data.RefreshApiService
+import com.styloai.app.feature.fit.data.FitApiService
+import com.styloai.app.feature.fit.data.FitGateway
+import com.styloai.app.feature.fit.data.FitRepository
 import com.styloai.app.feature.product.data.ProductApiService
 import com.styloai.app.feature.product.data.ProductGateway
 import com.styloai.app.feature.product.data.ProductRepository
 import com.styloai.app.feature.profile.data.BodyProfileApiService
 import com.styloai.app.feature.profile.data.BodyProfileGateway
 import com.styloai.app.feature.profile.data.BodyProfileRepository
+import com.styloai.app.feature.tryon.data.TryOnApiService
+import com.styloai.app.feature.tryon.data.TryOnGateway
+import com.styloai.app.feature.tryon.data.TryOnRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -56,6 +62,14 @@ abstract class SecurityBindingsModule {
     @Binds
     @Singleton
     abstract fun bindProductGateway(impl: ProductRepository): ProductGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindFitGateway(impl: FitRepository): FitGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindTryOnGateway(impl: TryOnRepository): TryOnGateway
 }
 
 @Module
@@ -166,4 +180,14 @@ object NetworkModule {
     @Singleton
     fun provideProductApiService(retrofit: Retrofit): ProductApiService =
         retrofit.create(ProductApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideFitApiService(retrofit: Retrofit): FitApiService =
+        retrofit.create(FitApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideTryOnApiService(retrofit: Retrofit): TryOnApiService =
+        retrofit.create(TryOnApiService::class.java)
 }

@@ -39,6 +39,7 @@ fun ProductConfirmScreen(
     onPickScreenshotBytes: (ByteArray, String, String) -> Unit,
     onUpdateForm: ((ProductConfirmFormState) -> ProductConfirmFormState) -> Unit,
     onConfirmSave: () -> Unit,
+    onOpenFitReport: (String) -> Unit = {},
     onNavigateBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -213,6 +214,13 @@ fun ProductConfirmScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(if (state.isSaving) "Kaydediliyor..." else "Ürünü Onayla ve Kaydet")
+                }
+
+                OutlinedButton(
+                    onClick = { onOpenFitReport(product.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Beden Uyum Raporunu Gör")
                 }
             }
         }

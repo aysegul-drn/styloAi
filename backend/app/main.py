@@ -6,8 +6,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
+from app.api.fit import router as fit_router
 from app.api.health import router as health_router
 from app.api.products import router as products_router
+from app.api.tryon import router as tryon_router
 from app.api.users import router as users_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
@@ -43,7 +45,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
     )
     application.add_middleware(SecurityHeadersMiddleware)
     application.add_middleware(RequestIdMiddleware)
@@ -52,6 +54,8 @@ def create_app() -> FastAPI:
     application.include_router(auth_router)
     application.include_router(users_router)
     application.include_router(products_router)
+    application.include_router(fit_router)
+    application.include_router(tryon_router)
     return application
 
 
