@@ -31,6 +31,7 @@ from app.schemas.outfit import (
     SavedOutfitResponse,
 )
 from app.schemas.product import FabricComponent, ParsedProductPayload
+from app.services.cost_telemetry import get_cost_telemetry_service
 from app.services.fit.categories import normalize_category
 from app.services.outfits.color_harmony import build_color_harmony_plan
 from app.services.outfits.marketplaces import build_marketplace_links
@@ -137,6 +138,12 @@ async def recommend_outfits(
         cached = await cache.get(resolved_hash, payload.occasion)
         if cached is not None:
             cached["cache_hit"] = True
+            await get_cost_telemetry_service().record_usage(
+                provider="outfit_llm",
+                operation="outfit_recommend_cache",
+                cache_hit=True,
+                explicit_cost_usd=0.0,
+            )
             return OutfitRecommendResponse.model_validate(cached)
 
     anchor_category, _ = normalize_category(product_payload.category, title=product_payload.title)

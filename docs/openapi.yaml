@@ -16,6 +16,7 @@ tags:
   - name: tryon
   - name: outfits
   - name: wardrobe
+  - name: metrics
 
 paths:
   /health:
@@ -30,6 +31,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
+
+  /health/live:
+    get:
+      tags: [health]
+      operationId: getLiveness
+      summary: Liveness probe
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /health/ready:
+    get:
+      tags: [health]
+      operationId: getReadiness
+      summary: Deep readiness probe (PostgreSQL, Redis, S3/R2, VTON worker heartbeat)
+      responses:
+        "200":
+          description: All dependencies ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+        "503":
+          description: One or more critical dependencies unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+
+  /api/v1/metrics/ai-cost:
+    get:
+      tags: [metrics]
+      operationId: getAiCostMetrics
+      summary: Zero-PII AI & VTON cost telemetry, cache hit ratios, and circuit breaker status
+      security:
+        - BearerAuth: []
+      responses:
+        "200":
+          description: Daily & monthly AI cost summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiCostSummaryResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /api/v1/auth/register:
     post:
@@ -2392,3 +2446,58 @@ components:
           maxItems: 3
           items:
             $ref: "#/components/schemas/OutfitSuggestionCard"
+
+    ReadinessResponse:
+      type: object
+      required: [status, service, version, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready]
+        service:
+          type: string
+        version:
+          type: string
+        checks:
+          type: object
+          additionalProperties:
+            type: string
+
+    AiCostSummaryResponse:
+      type: object
+      required:
+        - date_utc
+        - month_utc
+        - daily_spend_usd
+        - daily_budget_usd
+        - monthly_spend_usd
+        - monthly_budget_usd
+        - kill_switch_active
+        - providers
+        - circuit_breakers
+      properties:
+        date_utc:
+          type: string
+        month_utc:
+          type: string
+        daily_spend_usd:
+          type: number
+        daily_budget_usd:
+          type: number
+        monthly_spend_usd:
+          type: number
+        monthly_budget_usd:
+          type: number
+        kill_switch_active:
+          type: boolean
+        kill_switch_period:
+          type: string
+          nullable: true
+        providers:
+          type: array
+          items:
+            type: object
+        circuit_breakers:
+          type: object
+          additionalProperties:
+            type: object

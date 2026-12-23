@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    desc,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -46,6 +47,8 @@ class WardrobeItem(Base):
         ),
         Index("ix_wardrobe_items_user_updated", "user_id", "updated_at", "id"),
         Index("ix_wardrobe_items_user_category", "user_id", "category_group"),
+        Index("ix_wardrobe_items_user_favorite", "user_id", "is_favorite"),
+        Index("ix_wardrobe_items_user_created", "user_id", desc("created_at")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)

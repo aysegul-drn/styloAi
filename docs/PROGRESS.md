@@ -1,8 +1,8 @@
 # PROGRESS (agent günceller, kısa tut)
 
 ## Durum
-- Aktif faz: 10 (Faz 0–10 tamamlandı)
-- Son tamamlanan task: F10-1..F10-9 (Dijital Gardırop, Çevrimdışı Senkronizasyon & Yan Yana Kıyaslama: `wardrobe_items`/`saved_outfits` modelleri + `0008_faz10_wardrobe_and_saved_outfits` migration'ı, `POST|GET|PATCH|DELETE /api/v1/wardrobe` upsert/filtre/cursor sayfalama, `POST|GET|DELETE /api/v1/outfits/saved`, `GET /api/v1/wardrobe/compare` bölgesel farklar + 15 dk presigned VTON URL'leri, `test_wardrobe_faz10.py` IDOR/KVKK kaskad silme testleri; Android Room `WardrobeDatabase`/`WardrobeDao`, offline-first `WardrobeRepository`, `WardrobeScreen`/`CompareScreen`, `StyloNavHost`/`FitReportScreen`/`TryOnScreen` entegrasyonları ve `WardrobeViewModelTest`/`CompareViewModelTest`)
+- Aktif faz: 11 (Faz 0–11 tamamlandı)
+- Son tamamlanan task: F11-1..F11-8 (Performans Mühendisliği, Yük Testi, Dayanıklılık & Maliyet Gözlemlenebilirliği: `0009_faz11_performance_indexes` migration'ı + `tryon_dead_letters` DLQ tablosu; DB/Redis/singleton `httpx.AsyncClient` havuzlama; `AsyncCircuitBreaker` (`vision_llm`/`fit_llm`/`outfit_llm`/`vton` + deterministik fallback ve kotasız `503`); `reap_zombie_tryon_jobs` + ARQ heartbeat/cron; `GET /health/live` + `GET /health/ready`; `CostTelemetryService` + `%80` uyarı / `%100` VTON kill-switch + `GET /api/v1/metrics/ai-cost`; `locustfile.py` + `run_load_benchmark.py` ve `test_performance_resilience_faz11.py`)
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.
@@ -21,5 +21,16 @@
 - Asenkron VTON iş kuyruğu (F6-5) Docker/prod ortamında Redis tabanlı ARQ ayrılmış `vton` kuyruğu (`app.workers.vton_worker.WorkerSettings`) ve Redis Pub/Sub (`tryon:job:{id}:events`) üzerinde, yerel/test ortamında ise aynı `execute_tryon_job` hattını çalıştıran `InProcessTryOnJobDispatcher` + `InMemoryTryOnEventBus` üzerinde çalışır.
 - Faz 7 VTON kota ve kalite/maliyet özeti (F7-1..F7-8): Varsayılan kullanıcı kotaları `5/gün` ve `30/ay` (`1` eşzamanlı aktif iş), VTON çıktı anahtarı `tryon/{user_uuid}/{job_uuid}.webp` (`30 gün` TTL) ve otomatik kalite inceleme eşiği `3` bildirim olarak belirlendi. 10 farklı ürün denemesi (`4 upper_body`, `3 lower_body`, `3 dresses`) `640x960` WebP, sıfır EXIF, C2PA/XMP `trainedAlgorithmicMedia` ve görünür AI filigranıyla `%100` geçti; `fal-ai/fashn/tryon/v1.5` ticari birim maliyeti `~0.075 USD / üretim` (`5/gün` tavanında aktif kullanıcı başı azami `0.375 USD/gün`, 30 günlük `(foto, ürün)` tekilleştirme önbelleğiyle mükerrer denemelerde `0.00 USD`; yerel ortamda `TRYON_API_KEY` tanımlı olmadığından 10 uçtan uca deneme yerel adaptör + `FalFashnManagedTryOnProvider` protokol testiyle doğrulandı, canlı anahtar girildiğinde staging üzerinde birebir aynı hat çalışır).
 
+- Faz 11 Yük Testi Sonuçları (`run_load_benchmark.py`, 20 eşzamanlı kullanıcı × 10 iterasyon, SQLite in-memory + in-memory cache/fake AI):
+  | Uç Nokta | İstek | p50 (ms) | p95 (ms) | p99 (ms) | 5xx (%) |
+  |---|---:|---:|---:|---:|---:|
+  | `auth/login` | 200 | 16.38 | 77.53 | 1041.08 | 0.0% |
+  | `fit/report (cached)` | 200 | 196.42 | 444.44 | 573.69 | 0.0% |
+  | `fit/report (uncached)` | 1 | 23.48 | 23.48 | 23.48 | 0.0% |
+  | `products/parse-screenshot` | 200 | 168.74 | 535.22 | 830.71 | 0.0% |
+  | `try-on (create)` | 4 | 577.34 | 744.91 | 744.91 | 0.0% |
+  | `wardrobe (list)` | 200 | 271.02 | 495.47 | 717.64 | 0.0% |
+  | `wardrobe (upsert)` | 1 | 39.31 | 39.31 | 39.31 | 0.0% |
+
 ## Açık sorunlar
-- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0008_faz10_wardrobe_and_saved_outfits`) ve `pytest -q` (100/100) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.
+- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0009_faz11_performance_indexes`) ve `pytest -q` (107/107) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.

@@ -101,6 +101,8 @@ class ObjectStorage(Protocol):
 
     async def delete_prefix(self, prefix: str) -> int: ...
 
+    async def check_health(self) -> bool: ...
+
 
 def _storage_sse_fernet() -> Fernet:
     key_material = hashlib.sha256(
@@ -183,6 +185,9 @@ class EncryptedMemoryObjectStorage:
             self._objects.pop(key, None)
         return len(matching)
 
+    async def check_health(self) -> bool:
+        return True
+
     def get_raw_encrypted_blob(self, object_key: str) -> StoredEncryptedBlob | None:
         return self._objects.get(object_key)
 
@@ -242,6 +247,18 @@ class S3PrivateObjectStorage:
                 return False
 
         return await asyncio.to_thread(_head)
+
+    async def check_health(self) -> bool:
+        from botocore.exceptions import BotoCoreError, ClientError  # type: ignore[import-untyped]
+
+        def _head_bucket() -> bool:
+            try:
+                self._client.head_bucket(Bucket=self.bucket_name)
+                return True
+            except (ClientError, BotoCoreError):
+                return False
+
+        return await asyncio.to_thread(_head_bucket)
 
     async def get_private_object_bytes(
         self,
