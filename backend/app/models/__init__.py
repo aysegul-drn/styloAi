@@ -8,6 +8,7 @@ from app.models.tryon import (
     TryOnProductQualityFlag,
     TryOnReport,
 )
+from app.models.wardrobe import SavedOutfit, WardrobeItem
 
 __all__ = [
     "AuditLog",
@@ -20,8 +21,10 @@ __all__ = [
     "OtpChallenge",
     "Product",
     "RefreshToken",
+    "SavedOutfit",
     "TryOnJob",
     "TryOnProductQualityFlag",
     "TryOnReport",
     "User",
+    "WardrobeItem",
 ]

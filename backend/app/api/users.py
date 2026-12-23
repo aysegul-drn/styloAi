@@ -16,6 +16,8 @@ from app.core.security import decrypt_phone, hmac_digest
 from app.db.session import get_db_session
 from app.models.auth import Consent, OtpChallenge, User
 from app.models.body import BodyPhoto, BodyProfile
+from app.models.fit import FitFeedback, FitReport
+from app.models.wardrobe import SavedOutfit, WardrobeItem
 from app.schemas.auth import (
     ConsentItem,
     ConsentListResponse,
@@ -503,6 +505,10 @@ async def delete_my_personal_data(
     current_user.birth_year = None
     current_user.data_cleared_at = now
 
+    await session.execute(delete(SavedOutfit).where(SavedOutfit.user_id == current_user.id))
+    await session.execute(delete(WardrobeItem).where(WardrobeItem.user_id == current_user.id))
+    await session.execute(delete(FitFeedback).where(FitFeedback.user_id == current_user.id))
+    await session.execute(delete(FitReport).where(FitReport.user_id == current_user.id))
     await session.execute(delete(BodyProfile).where(BodyProfile.user_id == current_user.id))
     await purge_user_photo_and_derivatives(
         session,
@@ -545,6 +551,10 @@ async def delete_my_account(
         decrypted_phone = decrypt_phone(current_user.phone_enc)
         target_hashes.append(hmac_digest("otp_target", decrypted_phone))
 
+    await session.execute(delete(SavedOutfit).where(SavedOutfit.user_id == user_id))
+    await session.execute(delete(WardrobeItem).where(WardrobeItem.user_id == user_id))
+    await session.execute(delete(FitFeedback).where(FitFeedback.user_id == user_id))
+    await session.execute(delete(FitReport).where(FitReport.user_id == user_id))
     await purge_user_photo_and_derivatives(
         session,
         user_id=user_id,

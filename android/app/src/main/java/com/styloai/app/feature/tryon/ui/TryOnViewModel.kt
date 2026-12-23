@@ -319,8 +319,7 @@ class TryOnViewModel @Inject constructor(
     fun onAddToWardrobeClicked() {
         _uiState.update {
             it.copy(
-                wardrobeMessageTr =
-                    "Ürün gardırop kısayolunuza eklendi. Faz 9'da tam gardırop yönetimi açılacaktır.",
+                wardrobeMessageTr = "Ürün Dijital Gardırobunuza eklendi.",
             )
         }
     }

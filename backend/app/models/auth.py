@@ -9,6 +9,7 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.body import BodyPhoto, BodyProfile
+    from app.models.wardrobe import SavedOutfit, WardrobeItem
 
 CONSENT_TYPES: tuple[str, ...] = (
     "kvkk_aydinlatma",
@@ -68,6 +69,14 @@ class User(Base):
     body_photo: Mapped["BodyPhoto | None"] = relationship(
         back_populates="user",
         uselist=False,
+        cascade="all, delete-orphan",
+    )
+    wardrobe_items: Mapped[list["WardrobeItem"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    saved_outfits: Mapped[list["SavedOutfit"]] = relationship(
+        back_populates="user",
         cascade="all, delete-orphan",
     )
 

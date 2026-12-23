@@ -43,6 +43,10 @@ import com.styloai.app.feature.settings.ui.SettingsScreen
 import com.styloai.app.feature.settings.ui.SettingsViewModel
 import com.styloai.app.feature.tryon.ui.TryOnScreen
 import com.styloai.app.feature.tryon.ui.TryOnViewModel
+import com.styloai.app.feature.wardrobe.ui.CompareScreen
+import com.styloai.app.feature.wardrobe.ui.CompareViewModel
+import com.styloai.app.feature.wardrobe.ui.WardrobeScreen
+import com.styloai.app.feature.wardrobe.ui.WardrobeViewModel
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -71,6 +75,8 @@ object StyloRoutes {
     const val PRODUCT_PARSE = "product_parse"
     const val FIT_REPORT = "fit_report/{productId}"
     const val VIRTUAL_TRY_ON = "virtual_try_on/{productId}?jobId={jobId}"
+    const val WARDROBE = "wardrobe"
+    const val COMPARE = "wardrobe_compare?leftId={leftId}&rightId={rightId}"
     const val SETTINGS = "settings"
 
     fun fitReportRoute(productId: String): String = "fit_report/$productId"
@@ -79,6 +85,13 @@ object StyloRoutes {
             "virtual_try_on/$productId"
         } else {
             "virtual_try_on/$productId?jobId=$jobId"
+        }
+
+    fun compareRoute(leftId: String? = null, rightId: String? = null): String =
+        if (leftId.isNullOrBlank() || rightId.isNullOrBlank()) {
+            "wardrobe_compare"
+        } else {
+            "wardrobe_compare?leftId=$leftId&rightId=$rightId"
         }
 }
 
@@ -201,6 +214,8 @@ fun StyloNavHost(
                 onOpenBodyProfile = { navController.navigate(StyloRoutes.BODY_PROFILE) },
                 onOpenBodyPhoto = { navController.navigate(StyloRoutes.BODY_PHOTO) },
                 onOpenProductParse = { navController.navigate(StyloRoutes.PRODUCT_PARSE) },
+                onOpenWardrobe = { navController.navigate(StyloRoutes.WARDROBE) },
+                onOpenCompare = { navController.navigate(StyloRoutes.compareRoute()) },
                 onOpenSettings = { navController.navigate(StyloRoutes.SETTINGS) },
             )
         }
@@ -257,6 +272,7 @@ fun StyloNavHost(
             val productId = backStackEntry.arguments?.getString("productId").orEmpty()
             val fitViewModel: FitReportViewModel = hiltViewModel()
             val outfitViewModel: OutfitRecommendViewModel = hiltViewModel()
+            val wardrobeViewModel: WardrobeViewModel = hiltViewModel()
             val state by fitViewModel.uiState.collectAsStateWithLifecycle()
             val outfitState by outfitViewModel.uiState.collectAsStateWithLifecycle()
             FitReportScreen(
@@ -277,6 +293,23 @@ fun StyloNavHost(
                 outfitState = outfitState,
                 onLoadOutfits = outfitViewModel::loadForProduct,
                 onSelectOutfitOccasion = outfitViewModel::selectOccasion,
+                onAddToWardrobe = { report ->
+                    wardrobeViewModel.upsertProductToWardrobe(
+                        productId = report.productId,
+                        productHash = report.productHash,
+                        fitReportId = report.reportId,
+                    )
+                },
+                onSaveOutfit = { report, occasion, cards ->
+                    wardrobeViewModel.saveOutfitWithProduct(
+                        productId = report.productId,
+                        productHash = report.productHash,
+                        fitReportId = report.reportId,
+                        occasion = occasion,
+                        title = "${occasion.replaceFirstChar { it.uppercase() }} Kombin",
+                        suggestions = cards,
+                    )
+                },
             )
         }
 
@@ -295,6 +328,7 @@ fun StyloNavHost(
             val productId = if (rawProductId == "unknown") "" else rawProductId
             val existingJobId = backStackEntry.arguments?.getString("jobId")
             val tryOnViewModel: TryOnViewModel = hiltViewModel()
+            val wardrobeViewModel: WardrobeViewModel = hiltViewModel()
             val state by tryOnViewModel.uiState.collectAsStateWithLifecycle()
             val context = LocalContext.current
             val okHttpClient = remember(context) {
@@ -317,7 +351,13 @@ fun StyloNavHost(
                 onOpenReportSheet = tryOnViewModel::openReportSheet,
                 onDismissReportSheet = tryOnViewModel::dismissReportSheet,
                 onSubmitReport = tryOnViewModel::submitReport,
-                onAddToWardrobe = tryOnViewModel::onAddToWardrobeClicked,
+                onAddToWardrobe = {
+                    wardrobeViewModel.upsertProductToWardrobe(
+                        productId = productId,
+                        latestTryOnJobId = state.jobId,
+                    )
+                    tryOnViewModel.onAddToWardrobeClicked()
+                },
                 onConsumeTransientMessages = tryOnViewModel::consumeTransientMessages,
                 onNavigateToFitReport = { id ->
                     if (id.isNotBlank()) {
@@ -369,6 +409,70 @@ fun StyloNavHost(
             )
         }
 
+        composable(StyloRoutes.WARDROBE) {
+            val wardrobeViewModel: WardrobeViewModel = hiltViewModel()
+            val state by wardrobeViewModel.uiState.collectAsStateWithLifecycle()
+            WardrobeScreen(
+                state = state,
+                onSync = wardrobeViewModel::syncFromServer,
+                onSelectTab = wardrobeViewModel::selectTab,
+                onSelectFilter = wardrobeViewModel::selectFilter,
+                onToggleFavorite = wardrobeViewModel::toggleFavorite,
+                onToggleCompare = wardrobeViewModel::toggleCompareSelection,
+                onClearCompare = wardrobeViewModel::clearCompareSelection,
+                onOpenCompare = { leftId, rightId ->
+                    navController.navigate(StyloRoutes.compareRoute(leftId, rightId))
+                },
+                onOpenNoteEditor = wardrobeViewModel::openNoteEditor,
+                onUpdateNoteDraft = wardrobeViewModel::updateNoteDraft,
+                onUpdateSeasonDraft = wardrobeViewModel::updateSeasonDraft,
+                onSaveNote = wardrobeViewModel::savePersonalNote,
+                onDismissNoteEditor = wardrobeViewModel::dismissNoteEditor,
+                onOpenItemDetail = wardrobeViewModel::openItemDetail,
+                onDismissItemDetail = wardrobeViewModel::dismissItemDetail,
+                onStageDeleteItem = wardrobeViewModel::stageDeleteItem,
+                onUndoDeleteItem = wardrobeViewModel::undoDeleteItem,
+                onCommitPendingDelete = wardrobeViewModel::commitPendingDelete,
+                onDeleteSavedOutfit = wardrobeViewModel::deleteSavedOutfit,
+                onOpenFitReport = { id ->
+                    navController.navigate(StyloRoutes.fitReportRoute(id))
+                },
+                onConsumeMessages = wardrobeViewModel::consumeTransientMessages,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = StyloRoutes.COMPARE,
+            arguments = listOf(
+                navArgument("leftId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+                navArgument("rightId") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { backStackEntry ->
+            val leftId = backStackEntry.arguments?.getString("leftId")
+            val rightId = backStackEntry.arguments?.getString("rightId")
+            val compareViewModel: CompareViewModel = hiltViewModel()
+            val state by compareViewModel.uiState.collectAsStateWithLifecycle()
+            CompareScreen(
+                initialLeftId = leftId,
+                initialRightId = rightId,
+                state = state,
+                onInitializePair = compareViewModel::initializePair,
+                onToggleCandidate = compareViewModel::toggleCandidate,
+                onSwapSides = compareViewModel::swapSides,
+                onRetry = compareViewModel::compareSelected,
+                onNavigateBack = { navController.popBackStack() },
+            )
+        }
+
         composable(StyloRoutes.SETTINGS) {
             val settingsViewModel: SettingsViewModel = hiltViewModel()
             val state by settingsViewModel.uiState.collectAsStateWithLifecycle()
@@ -395,6 +499,8 @@ private fun StyloAuthenticatedHome(
     onOpenBodyProfile: () -> Unit,
     onOpenBodyPhoto: () -> Unit,
     onOpenProductParse: () -> Unit,
+    onOpenWardrobe: () -> Unit,
+    onOpenCompare: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -427,6 +533,14 @@ private fun StyloAuthenticatedHome(
             Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onOpenProductParse) {
                 Text("Ürün Çözümle (Link / Ekran Görüntüsü)")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(onClick = onOpenWardrobe) {
+                Text("Dijital Gardırobum")
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Button(onClick = onOpenCompare) {
+                Text("Yan Yana Kıyaslama")
             }
             Spacer(modifier = Modifier.height(12.dp))
             Button(onClick = onOpenSettings) {

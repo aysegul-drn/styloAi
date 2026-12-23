@@ -14,6 +14,7 @@ tags:
   - name: products
   - name: fit
   - name: tryon
+  - name: outfits
   - name: wardrobe
 
 paths:
@@ -778,28 +779,37 @@ paths:
         default:
           $ref: "#/components/responses/StandardError"
 
-  /api/v1/wardrobe/items:
+  /api/v1/outfits/saved:
     get:
-      tags: [wardrobe]
-      operationId: listWardrobeItems
-      summary: List user's digital wardrobe items
+      tags: [outfits]
+      operationId: listSavedOutfits
+      summary: List current user's saved outfit combinations
       security:
         - bearerAuth: []
+      parameters:
+        - name: occasion
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OutfitRecommendOccasion"
+        - name: is_favorite
+          in: query
+          required: false
+          schema:
+            type: boolean
       responses:
         "200":
-          description: Wardrobe items
+          description: Saved outfits
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/WardrobeItem"
+                $ref: "#/components/schemas/SavedOutfitListResponse"
         default:
           $ref: "#/components/responses/StandardError"
     post:
-      tags: [wardrobe]
-      operationId: addWardrobeItem
-      summary: Add item to digital wardrobe
+      tags: [outfits]
+      operationId: createSavedOutfit
+      summary: Save an outfit combination anchored to an owned wardrobe item
       security:
         - bearerAuth: []
       requestBody:
@@ -807,22 +817,158 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/WardrobeItemCreateRequest"
+              $ref: "#/components/schemas/SavedOutfitCreateRequest"
       responses:
         "201":
-          description: Created wardrobe item
+          description: Saved outfit created
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/WardrobeItem"
+                $ref: "#/components/schemas/SavedOutfitResponse"
+        "404":
+          $ref: "#/components/responses/StandardError"
         default:
           $ref: "#/components/responses/StandardError"
 
-  /api/v1/wardrobe/items/{item_id}:
+  /api/v1/outfits/saved/{outfit_id}:
     delete:
+      tags: [outfits]
+      operationId: deleteSavedOutfit
+      summary: Delete a saved outfit combination owned by current user
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: outfit_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/StandardError"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/wardrobe:
+    get:
       tags: [wardrobe]
-      operationId: deleteWardrobeItem
-      summary: Remove item from digital wardrobe
+      operationId: listWardrobeItems
+      summary: List user's digital wardrobe items with category/favorite/season filters and cursor pagination
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: category
+          in: query
+          required: false
+          description: Normalized category filter (upper, lower, dress, outerwear)
+          schema:
+            type: string
+        - name: is_favorite
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: season_tag
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OutfitRecommendSeason"
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Paginated wardrobe items
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WardrobeListResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+    post:
+      tags: [wardrobe]
+      operationId: upsertWardrobeItem
+      summary: Add or enrich an item in the user's digital wardrobe (upsert by product_hash)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WardrobeUpsertRequest"
+      responses:
+        "200":
+          description: Existing wardrobe item enriched/updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WardrobeItemResponse"
+        "201":
+          description: Created new wardrobe item
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WardrobeItemResponse"
+        "404":
+          $ref: "#/components/responses/StandardError"
+        "422":
+          $ref: "#/components/responses/StandardError"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/wardrobe/compare:
+    get:
+      tags: [wardrobe]
+      operationId: compareWardrobeItems
+      summary: Compare two owned wardrobe items side-by-side (fit score, size, regional deltas, fabric warnings, fresh 15m VTON URLs)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: left_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: right_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Side-by-side comparison payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WardrobeCompareResponse"
+        "404":
+          $ref: "#/components/responses/StandardError"
+        "422":
+          $ref: "#/components/responses/StandardError"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/wardrobe/{item_id}:
+    patch:
+      tags: [wardrobe]
+      operationId: updateWardrobeItem
+      summary: Update favorite flag, personal note, or season tag on an owned wardrobe item
       security:
         - bearerAuth: []
       parameters:
@@ -831,32 +977,42 @@ paths:
           required: true
           schema:
             type: string
-      responses:
-        "204":
-          description: Deleted
-        default:
-          $ref: "#/components/responses/StandardError"
-
-  /api/v1/wardrobe/outfits/recommend:
-    post:
-      tags: [wardrobe]
-      operationId: recommendOutfits
-      summary: Recommend complementary outfit combinations for a product or wardrobe item
-      security:
-        - bearerAuth: []
+            format: uuid
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/OutfitRecommendationRequest"
+              $ref: "#/components/schemas/WardrobeUpdateRequest"
       responses:
         "200":
-          description: Outfit recommendations
+          description: Updated wardrobe item
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OutfitRecommendationResponse"
+                $ref: "#/components/schemas/WardrobeItemResponse"
+        "404":
+          $ref: "#/components/responses/StandardError"
+        default:
+          $ref: "#/components/responses/StandardError"
+    delete:
+      tags: [wardrobe]
+      operationId: deleteWardrobeItem
+      summary: Remove item and cascaded saved outfits from digital wardrobe
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: item_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          $ref: "#/components/responses/StandardError"
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -1705,34 +1861,388 @@ components:
           type: string
           format: date-time
 
-    WardrobeItemCreateRequest:
+    WardrobeCategoryGroup:
+      type: string
+      enum: [upper, lower, dress, outerwear]
+
+    WardrobeProductSnapshot:
       type: object
-      required: [category, color]
+      required: [title, category]
       properties:
+        product_id:
+          type: string
+          format: uuid
+          nullable: true
         title:
           type: string
+          minLength: 1
+          maxLength: 300
+        brand:
+          type: string
+          nullable: true
         category:
           type: string
-        color:
+        image_url:
           type: string
-        image_object_key:
+          nullable: true
+        price:
+          type: number
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        fabric:
+          type: array
+          items:
+            $ref: "#/components/schemas/FabricComponent"
+        fit:
+          type: string
+          enum: [slim, regular, oversize]
+          nullable: true
+        stretch:
+          type: string
+          enum: [none, low, high]
+          nullable: true
+        season_tags:
+          type: array
+          items:
+            type: string
+
+    WardrobeFitSummary:
+      type: object
+      required: [report_id, recommended_size, is_estimated_chart, score, region_fit, warnings, size_advice]
+      properties:
+        report_id:
+          type: string
+          format: uuid
+        recommended_size:
+          type: string
+        alternative_size:
+          type: string
+          nullable: true
+        is_estimated_chart:
+          type: boolean
+        score:
+          type: integer
+          minimum: 0
+          maximum: 100
+        region_fit:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/RegionFitDetail"
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/FitWarningItem"
+        size_advice:
           type: string
 
-    WardrobeItem:
+    WardrobeUpsertRequest:
       type: object
-      required: [id, category, color]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+          nullable: true
+        product_hash:
+          type: string
+          minLength: 4
+          maxLength: 64
+          nullable: true
+        product_snapshot:
+          $ref: "#/components/schemas/WardrobeProductSnapshot"
+          nullable: true
+        fit_report_id:
+          type: string
+          format: uuid
+          nullable: true
+        latest_tryon_job_id:
+          type: string
+          format: uuid
+          nullable: true
+        personal_note:
+          type: string
+          maxLength: 500
+          nullable: true
+        season_tag:
+          $ref: "#/components/schemas/OutfitRecommendSeason"
+          nullable: true
+        is_favorite:
+          type: boolean
+          nullable: true
+
+    WardrobeUpdateRequest:
+      type: object
+      properties:
+        is_favorite:
+          type: boolean
+          nullable: true
+        personal_note:
+          type: string
+          maxLength: 500
+          nullable: true
+        season_tag:
+          $ref: "#/components/schemas/OutfitRecommendSeason"
+          nullable: true
+        fit_report_id:
+          type: string
+          format: uuid
+          nullable: true
+        latest_tryon_job_id:
+          type: string
+          format: uuid
+          nullable: true
+
+    WardrobeItemResponse:
+      type: object
+      required:
+        - id
+        - product_hash
+        - category_group
+        - product_snapshot
+        - personal_note
+        - season_tag
+        - is_favorite
+        - upserted
+        - created_at
+        - updated_at
       properties:
         id:
           type: string
-        title:
+          format: uuid
+        product_id:
           type: string
-        category:
+          format: uuid
+          nullable: true
+        product_hash:
           type: string
-        color:
+        category_group:
+          $ref: "#/components/schemas/WardrobeCategoryGroup"
+        product_snapshot:
+          $ref: "#/components/schemas/WardrobeProductSnapshot"
+        fit_report_id:
           type: string
-        image_presigned_url:
+          format: uuid
+          nullable: true
+        fit_summary:
+          $ref: "#/components/schemas/WardrobeFitSummary"
+          nullable: true
+        latest_tryon_job_id:
+          type: string
+          format: uuid
+          nullable: true
+        tryon_preview_url:
           type: string
           format: uri
+          nullable: true
+        tryon_expires_in_seconds:
+          type: integer
+          nullable: true
+        personal_note:
+          type: string
+        season_tag:
+          $ref: "#/components/schemas/OutfitRecommendSeason"
+        is_favorite:
+          type: boolean
+        upserted:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    WardrobeListResponse:
+      type: object
+      required: [items, has_more]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WardrobeItemResponse"
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+
+    SavedOutfitCreateRequest:
+      type: object
+      required: [title, anchor_wardrobe_item_id, suggestions]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        anchor_wardrobe_item_id:
+          type: string
+          format: uuid
+        suggestions:
+          type: array
+          minItems: 1
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/OutfitSuggestionCard"
+        occasion:
+          $ref: "#/components/schemas/OutfitRecommendOccasion"
+          default: casual
+        is_favorite:
+          type: boolean
+          default: false
+
+    SavedOutfitResponse:
+      type: object
+      required:
+        - id
+        - title
+        - anchor_wardrobe_item_id
+        - suggestions
+        - occasion
+        - is_favorite
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        anchor_wardrobe_item_id:
+          type: string
+          format: uuid
+        anchor_title:
+          type: string
+          nullable: true
+        anchor_category_group:
+          $ref: "#/components/schemas/WardrobeCategoryGroup"
+          nullable: true
+        suggestions:
+          type: array
+          items:
+            $ref: "#/components/schemas/OutfitSuggestionCard"
+        occasion:
+          $ref: "#/components/schemas/OutfitRecommendOccasion"
+        is_favorite:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    SavedOutfitListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SavedOutfitResponse"
+
+    WardrobeCompareSide:
+      type: object
+      required:
+        - wardrobe_item_id
+        - product_hash
+        - category_group
+        - product_snapshot
+        - personal_note
+        - season_tag
+        - is_favorite
+        - is_estimated_chart
+        - region_fit
+        - fabric_summary_tr
+        - warnings
+      properties:
+        wardrobe_item_id:
+          type: string
+          format: uuid
+        product_hash:
+          type: string
+        category_group:
+          $ref: "#/components/schemas/WardrobeCategoryGroup"
+        product_snapshot:
+          $ref: "#/components/schemas/WardrobeProductSnapshot"
+        personal_note:
+          type: string
+        season_tag:
+          $ref: "#/components/schemas/OutfitRecommendSeason"
+        is_favorite:
+          type: boolean
+        fit_score:
+          type: integer
+          nullable: true
+        recommended_size:
+          type: string
+          nullable: true
+        alternative_size:
+          type: string
+          nullable: true
+        is_estimated_chart:
+          type: boolean
+        region_fit:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/RegionFitDetail"
+        fabric_summary_tr:
+          type: string
+        warnings:
+          type: array
+          items:
+            $ref: "#/components/schemas/FitWarningItem"
+        tryon_job_id:
+          type: string
+          format: uuid
+          nullable: true
+        tryon_presigned_url:
+          type: string
+          format: uri
+          nullable: true
+        tryon_expires_in_seconds:
+          type: integer
+          nullable: true
+
+    RegionalCompareDiff:
+      type: object
+      required: [region, region_label_tr]
+      properties:
+        region:
+          type: string
+        region_label_tr:
+          type: string
+        left_delta_cm:
+          type: number
+          nullable: true
+        left_label:
+          type: string
+          enum: [tight, ideal, relaxed, loose]
+          nullable: true
+        right_delta_cm:
+          type: number
+          nullable: true
+        right_label:
+          type: string
+          enum: [tight, ideal, relaxed, loose]
+          nullable: true
+        difference_cm:
+          type: number
+          nullable: true
+
+    WardrobeCompareResponse:
+      type: object
+      required: [left, right, regional_deltas, summary_tr]
+      properties:
+        left:
+          $ref: "#/components/schemas/WardrobeCompareSide"
+        right:
+          $ref: "#/components/schemas/WardrobeCompareSide"
+        score_delta:
+          type: integer
+          nullable: true
+        regional_deltas:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegionalCompareDiff"
+        summary_tr:
+          type: string
 
     OutfitRecommendOccasion:
       type: string
@@ -1882,31 +2392,3 @@ components:
           maxItems: 3
           items:
             $ref: "#/components/schemas/OutfitSuggestionCard"
-
-    OutfitRecommendationRequest:
-      type: object
-      required: [anchor_product_id]
-      properties:
-        anchor_product_id:
-          type: string
-
-    OutfitRecommendationResponse:
-      type: object
-      required: [anchor_product_id, suggestions]
-      properties:
-        anchor_product_id:
-          type: string
-        suggestions:
-          type: array
-          items:
-            type: object
-            required: [category, rationale_tr]
-            properties:
-              category:
-                type: string
-              color_palette:
-                type: string
-              wardrobe_item_id:
-                type: string
-              rationale_tr:
-                type: string

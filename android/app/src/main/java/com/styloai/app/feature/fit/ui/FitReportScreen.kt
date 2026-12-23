@@ -45,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.styloai.app.feature.fit.data.FitReportResponseDto
 import com.styloai.app.feature.fit.data.RegionFitDetailDto
+import com.styloai.app.feature.outfits.data.OutfitSuggestionCardDto
 import com.styloai.app.feature.outfits.ui.OutfitCarouselSection
 import com.styloai.app.feature.outfits.ui.OutfitOccasionOption
 import com.styloai.app.feature.outfits.ui.OutfitRecommendUiState
@@ -73,6 +74,8 @@ fun FitReportScreen(
     outfitState: OutfitRecommendUiState = OutfitRecommendUiState(),
     onLoadOutfits: (String) -> Unit = {},
     onSelectOutfitOccasion: (OutfitOccasionOption) -> Unit = {},
+    onAddToWardrobe: ((FitReportResponseDto) -> Unit)? = null,
+    onSaveOutfit: ((FitReportResponseDto, String, List<OutfitSuggestionCardDto>) -> Unit)? = null,
 ) {
     LaunchedEffect(productId) {
         onLoadReport(productId)
@@ -93,14 +96,27 @@ fun FitReportScreen(
                     shadowElevation = 6.dp,
                     color = PureWhiteSurface,
                 ) {
-                    Button(
-                        onClick = { onNavigateToVirtualTryOn(report.productId) },
-                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("Üzerimde Gör (Sanal Kabin)")
+                        if (onAddToWardrobe != null) {
+                            OutlinedButton(
+                                onClick = { onAddToWardrobe(report) },
+                                border = BorderStroke(1.dp, ForestGreen),
+                            ) {
+                                Text("Gardıroba Ekle", color = ForestGreen)
+                            }
+                        }
+                        Button(
+                            onClick = { onNavigateToVirtualTryOn(report.productId) },
+                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Üzerimde Gör (Sanal Kabin)")
+                        }
                     }
                 }
             }
@@ -190,6 +206,23 @@ fun FitReportScreen(
                     onLoadForProduct = onLoadOutfits,
                     onSelectOccasion = onSelectOutfitOccasion,
                 )
+
+                val outfitItems = outfitState.response?.items.orEmpty()
+                if (onSaveOutfit != null && outfitItems.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = {
+                            onSaveOutfit(
+                                report,
+                                outfitState.selectedOccasion.apiValue,
+                                outfitItems,
+                            )
+                        },
+                        border = BorderStroke(1.dp, ForestGreen),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Bu Kombini Gardıroba Kaydet", color = ForestGreen)
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
             }

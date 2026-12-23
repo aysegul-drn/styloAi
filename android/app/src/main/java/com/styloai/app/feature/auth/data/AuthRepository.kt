@@ -3,6 +3,7 @@ package com.styloai.app.feature.auth.data
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.core.network.ExecuteApiCallUseCase
 import com.styloai.app.core.security.TokenStorage
+import com.styloai.app.feature.wardrobe.data.WardrobeLocalCleaner
 import javax.inject.Inject
 import javax.inject.Singleton
 import retrofit2.HttpException
@@ -45,6 +46,7 @@ class AuthRepository @Inject constructor(
     private val api: AuthApiService,
     private val tokenStorage: TokenStorage,
     private val executeApiCall: ExecuteApiCallUseCase,
+    private val wardrobeLocalCleaner: WardrobeLocalCleaner,
 ) : AuthGateway {
 
     override fun hasActiveSession(): Boolean = tokenStorage.hasActiveSession()
@@ -156,6 +158,7 @@ class AuthRepository @Inject constructor(
             ApiResult.Success(Unit)
         } finally {
             tokenStorage.clearTokens()
+            wardrobeLocalCleaner.clearLocalWardrobe()
         }
     }
 
@@ -163,17 +166,20 @@ class AuthRepository @Inject constructor(
         val res = api.logoutAll()
         ensureSuccess(res)
         tokenStorage.clearTokens()
+        wardrobeLocalCleaner.clearLocalWardrobe()
     }
 
     override suspend fun deletePersonalData(): ApiResult<Unit> = executeApiCall {
         val res = api.deletePersonalData()
         ensureSuccess(res)
+        wardrobeLocalCleaner.clearLocalWardrobe()
     }
 
     override suspend fun deleteAccount(): ApiResult<Unit> = executeApiCall {
         val res = api.deleteAccount()
         ensureSuccess(res)
         tokenStorage.clearTokens()
+        wardrobeLocalCleaner.clearLocalWardrobe()
     }
 
     private fun ensureSuccess(response: Response<Unit>) {

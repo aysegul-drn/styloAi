@@ -12,6 +12,7 @@ from app.api.outfits import router as outfits_router
 from app.api.products import router as products_router
 from app.api.tryon import router as tryon_router
 from app.api.users import router as users_router
+from app.api.wardrobe import router as wardrobe_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.core.request_id import RequestIdMiddleware
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     application.include_router(fit_router)
     application.include_router(outfits_router)
     application.include_router(tryon_router)
+    application.include_router(wardrobe_router)
     return application
 
 

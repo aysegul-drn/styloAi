@@ -1,5 +1,7 @@
 package com.styloai.app.core.di
 
+import android.content.Context
+import androidx.room.Room
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.styloai.app.BuildConfig
@@ -30,10 +32,17 @@ import com.styloai.app.feature.profile.data.BodyProfileRepository
 import com.styloai.app.feature.tryon.data.TryOnApiService
 import com.styloai.app.feature.tryon.data.TryOnGateway
 import com.styloai.app.feature.tryon.data.TryOnRepository
+import com.styloai.app.feature.wardrobe.data.WardrobeApiService
+import com.styloai.app.feature.wardrobe.data.WardrobeGateway
+import com.styloai.app.feature.wardrobe.data.WardrobeLocalCleaner
+import com.styloai.app.feature.wardrobe.data.WardrobeRepository
+import com.styloai.app.feature.wardrobe.data.local.WardrobeDao
+import com.styloai.app.feature.wardrobe.data.local.WardrobeDatabase
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
@@ -77,6 +86,14 @@ abstract class SecurityBindingsModule {
     @Binds
     @Singleton
     abstract fun bindTryOnGateway(impl: TryOnRepository): TryOnGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindWardrobeGateway(impl: WardrobeRepository): WardrobeGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindWardrobeLocalCleaner(impl: WardrobeRepository): WardrobeLocalCleaner
 }
 
 @Module
@@ -202,4 +219,24 @@ object NetworkModule {
     @Singleton
     fun provideTryOnApiService(retrofit: Retrofit): TryOnApiService =
         retrofit.create(TryOnApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideWardrobeApiService(retrofit: Retrofit): WardrobeApiService =
+        retrofit.create(WardrobeApiService::class.java)
+
+    @Provides
+    @Singleton
+    fun provideWardrobeDatabase(
+        @ApplicationContext context: Context,
+    ): WardrobeDatabase = Room.databaseBuilder(
+        context,
+        WardrobeDatabase::class.java,
+        WardrobeDatabase.DATABASE_NAME,
+    ).fallbackToDestructiveMigration().build()
+
+    @Provides
+    @Singleton
+    fun provideWardrobeDao(database: WardrobeDatabase): WardrobeDao =
+        database.wardrobeDao()
 }
