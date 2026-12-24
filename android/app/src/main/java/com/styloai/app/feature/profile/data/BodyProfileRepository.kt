@@ -1,5 +1,8 @@
 package com.styloai.app.feature.profile.data
 
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiError
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.core.network.ExecuteApiCallUseCase
@@ -30,7 +33,13 @@ interface BodyProfileGateway {
 class BodyProfileRepository @Inject constructor(
     private val apiService: BodyProfileApiService,
     private val executeApiCall: ExecuteApiCallUseCase,
+    private val strings: StringResolver,
 ) : BodyProfileGateway {
+
+    constructor(
+        apiService: BodyProfileApiService,
+        executeApiCall: ExecuteApiCallUseCase,
+    ) : this(apiService, executeApiCall, JvmStringsXmlResolver)
 
     override suspend fun getBodyProfile(): ApiResult<BodyProfileResponseDto> =
         executeApiCall { apiService.getBodyProfile() }
@@ -52,7 +61,7 @@ class BodyProfileRepository @Inject constructor(
             return ApiResult.Failure(
                 ApiError(
                     code = "EMPTY_PHOTO_FILE",
-                    message = "Seçilen fotoğraf okunamadı.",
+                    message = strings.get(R.string.photo_err_empty_file),
                     requestId = null,
                     httpStatus = 400,
                 ),
@@ -62,7 +71,7 @@ class BodyProfileRepository @Inject constructor(
             return ApiResult.Failure(
                 ApiError(
                     code = "PHOTO_TOO_LARGE",
-                    message = "Fotoğraf boyutu en fazla 10 MB olabilir.",
+                    message = strings.get(R.string.photo_err_max_10mb),
                     requestId = null,
                     httpStatus = 413,
                 ),

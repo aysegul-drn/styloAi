@@ -1,8 +1,8 @@
 # PROGRESS (agent günceller, kısa tut)
 
 ## Durum
-- Aktif faz: 11 (Faz 0–11 tamamlandı)
-- Son tamamlanan task: F11-1..F11-8 (Performans Mühendisliği, Yük Testi, Dayanıklılık & Maliyet Gözlemlenebilirliği: `0009_faz11_performance_indexes` migration'ı + `tryon_dead_letters` DLQ tablosu; DB/Redis/singleton `httpx.AsyncClient` havuzlama; `AsyncCircuitBreaker` (`vision_llm`/`fit_llm`/`outfit_llm`/`vton` + deterministik fallback ve kotasız `503`); `reap_zombie_tryon_jobs` + ARQ heartbeat/cron; `GET /health/live` + `GET /health/ready`; `CostTelemetryService` + `%80` uyarı / `%100` VTON kill-switch + `GET /api/v1/metrics/ai-cost`; `locustfile.py` + `run_load_benchmark.py` ve `test_performance_resilience_faz11.py`)
+- Aktif faz: 12 (Faz 0–12 tamamlandı)
+- Son tamamlanan task: F12-1..F12-8 (Android Tasarım Cilası, Karanlık Tema `StyloDarkColorScheme` + Ayarlar `Sistem/Açık/Koyu` seçici, `WCAG AA` `>=4.5:1` kontrast + `48dp` dokunma alanı + `TalkBack` semantiği + `%200` `fontScale` önizlemeleri, ortak `StyloEmptyState`/`StyloLoadingSkeleton`/`ConnectivityObserver`/`request_id` kopyalamalı `StyloErrorCard`, tüm ekran/ViewModel metinlerinin `strings.xml` & `plurals` kaynaklarına taşınması + `StyloFormatters`, Coil `%20` RAM/`RGB_565`/`product_hash` & `tryon_job_id` kararlı önbellek, `core-splashscreen` + `ColdStartTracker` + `Baseline Profile`, R8/ProGuard + `data_extraction_rules.xml`, `FLAG_SECURE` ve `PiiScrubbingCrashReporter` + `Phase12PolishAndPrivacyTest`)
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.

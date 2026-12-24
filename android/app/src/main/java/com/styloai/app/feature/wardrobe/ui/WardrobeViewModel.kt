@@ -1,7 +1,11 @@
 package com.styloai.app.feature.wardrobe.ui
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.outfits.data.OutfitSuggestionCardDto
 import com.styloai.app.feature.wardrobe.data.SavedOutfitCreateRequestDto
@@ -19,18 +23,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class WardrobeTab(val labelTr: String) {
-    ITEMS("Gardırobum"),
-    SAVED_OUTFITS("Kayıtlı Kombinler"),
+enum class WardrobeTab(@StringRes val labelRes: Int) {
+    ITEMS(R.string.wardrobe_tab_items),
+    SAVED_OUTFITS(R.string.wardrobe_tab_saved_outfits),
 }
 
-enum class WardrobeFilter(val labelTr: String, val categoryGroup: String?) {
-    ALL("Tümü", null),
-    UPPER("Üst", "upper"),
-    LOWER("Alt", "lower"),
-    DRESS("Elbise", "dress"),
-    OUTERWEAR("Dış Giyim", "outerwear"),
-    FAVORITES("Favoriler", null),
+enum class WardrobeFilter(
+    @StringRes val labelRes: Int,
+    val categoryGroup: String?,
+) {
+    ALL(R.string.wardrobe_filter_all, null),
+    UPPER(R.string.wardrobe_filter_upper, "upper"),
+    LOWER(R.string.wardrobe_filter_lower, "lower"),
+    DRESS(R.string.wardrobe_filter_dress, "dress"),
+    OUTERWEAR(R.string.wardrobe_filter_outerwear, "outerwear"),
+    FAVORITES(R.string.wardrobe_filter_favorites, null),
 }
 
 data class NoteEditorState(
@@ -54,6 +61,7 @@ data class WardrobeUiState(
     val isOfflineMode: Boolean = false,
     val transientMessageTr: String? = null,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
 ) {
     val filteredItems: List<WardrobeLocalItem>
         get() = when (selectedFilter) {
@@ -69,7 +77,10 @@ data class WardrobeUiState(
 @HiltViewModel
 class WardrobeViewModel @Inject constructor(
     private val wardrobeGateway: WardrobeGateway,
+    private val strings: StringResolver,
 ) : ViewModel() {
+
+    constructor(wardrobeGateway: WardrobeGateway) : this(wardrobeGateway, JvmStringsXmlResolver)
 
     private val _uiState = MutableStateFlow(WardrobeUiState())
     val uiState: StateFlow<WardrobeUiState> = _uiState.asStateFlow()
@@ -101,10 +112,15 @@ class WardrobeViewModel @Inject constructor(
 
     fun syncFromServer() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isSyncing = true, errorMessage = null) }
+            _uiState.update { it.copy(isSyncing = true, errorMessage = null, errorRequestId = null) }
             when (val result = wardrobeGateway.syncWithServer()) {
                 is ApiResult.Success -> _uiState.update {
-                    it.copy(isSyncing = false, isOfflineMode = false, errorMessage = null)
+                    it.copy(
+                        isSyncing = false,
+                        isOfflineMode = false,
+                        errorMessage = null,
+                        errorRequestId = null,
+                    )
                 }
                 is ApiResult.Failure -> {
                     val offline = result.error.code == "NETWORK_ERROR"
@@ -113,6 +129,7 @@ class WardrobeViewModel @Inject constructor(
                             isSyncing = false,
                             isOfflineMode = offline,
                             errorMessage = if (offline) null else result.error.message,
+                            errorRequestId = if (offline) null else result.error.requestId,
                         )
                     }
                 }
@@ -134,7 +151,6 @@ class WardrobeViewModel @Inject constructor(
         val optimisticValue = !previousValue
 
         viewModelScope.launch {
-            // Optimistic local Room update
             wardrobeGateway.setLocalFavorite(itemId, optimisticValue)
             when (
                 val result = wardrobeGateway.updateWardrobeItemRemote(
@@ -142,11 +158,17 @@ class WardrobeViewModel @Inject constructor(
                     request = WardrobeUpdateRequestDto(isFavorite = optimisticValue),
                 )
             ) {
-                is ApiResult.Success -> _uiState.update { it.copy(errorMessage = null) }
+                is ApiResult.Success -> _uiState.update {
+                    it.copy(errorMessage = null, errorRequestId = null)
+                }
                 is ApiResult.Failure -> {
-                    // Rollback on failure
                     wardrobeGateway.setLocalFavorite(itemId, previousValue)
-                    _uiState.update { it.copy(errorMessage = result.error.message) }
+                    _uiState.update {
+                        it.copy(
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
+                    }
                 }
             }
         }
@@ -185,7 +207,11 @@ class WardrobeViewModel @Inject constructor(
         val editor = _uiState.value.noteEditor ?: return
         viewModelScope.launch {
             _uiState.update {
-                it.copy(noteEditor = editor.copy(isSaving = true), errorMessage = null)
+                it.copy(
+                    noteEditor = editor.copy(isSaving = true),
+                    errorMessage = null,
+                    errorRequestId = null,
+                )
             }
             when (
                 val result = wardrobeGateway.updateWardrobeItemRemote(
@@ -199,13 +225,14 @@ class WardrobeViewModel @Inject constructor(
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         noteEditor = null,
-                        transientMessageTr = "Kişisel notunuz güncellendi.",
+                        transientMessageTr = strings.get(R.string.wardrobe_msg_note_updated),
                     )
                 }
                 is ApiResult.Failure -> _uiState.update {
                     it.copy(
                         noteEditor = editor.copy(isSaving = false),
                         errorMessage = result.error.message,
+                        errorRequestId = result.error.requestId,
                     )
                 }
             }
@@ -245,7 +272,9 @@ class WardrobeViewModel @Inject constructor(
                 wardrobeGateway.deleteWardrobeItemRemote(previousPending.id)
             }
             wardrobeGateway.removeLocalItem(itemId)
-            _uiState.update { it.copy(pendingDeletedItem = target, errorMessage = null) }
+            _uiState.update {
+                it.copy(pendingDeletedItem = target, errorMessage = null, errorRequestId = null)
+            }
         }
     }
 
@@ -256,7 +285,7 @@ class WardrobeViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     pendingDeletedItem = null,
-                    transientMessageTr = "Silme işlemi geri alındı.",
+                    transientMessageTr = strings.get(R.string.wardrobe_msg_delete_undone),
                 )
             }
         }
@@ -270,7 +299,12 @@ class WardrobeViewModel @Inject constructor(
                 is ApiResult.Success -> Unit
                 is ApiResult.Failure -> {
                     wardrobeGateway.restoreLocalItem(pending)
-                    _uiState.update { it.copy(errorMessage = result.error.message) }
+                    _uiState.update {
+                        it.copy(
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
+                    }
                 }
             }
         }
@@ -280,10 +314,13 @@ class WardrobeViewModel @Inject constructor(
         viewModelScope.launch {
             when (val result = wardrobeGateway.deleteSavedOutfit(outfitId)) {
                 is ApiResult.Success -> _uiState.update {
-                    it.copy(transientMessageTr = "Kayıtlı kombin silindi.")
+                    it.copy(transientMessageTr = strings.get(R.string.wardrobe_msg_outfit_deleted))
                 }
                 is ApiResult.Failure -> _uiState.update {
-                    it.copy(errorMessage = result.error.message)
+                    it.copy(
+                        errorMessage = result.error.message,
+                        errorRequestId = result.error.requestId,
+                    )
                 }
             }
         }
@@ -310,12 +347,16 @@ class WardrobeViewModel @Inject constructor(
             ) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
-                        transientMessageTr = "Ürün Dijital Gardırobunuza kaydedildi.",
+                        transientMessageTr = strings.get(R.string.wardrobe_msg_item_saved),
                         errorMessage = null,
+                        errorRequestId = null,
                     )
                 }
                 is ApiResult.Failure -> _uiState.update {
-                    it.copy(errorMessage = result.error.message)
+                    it.copy(
+                        errorMessage = result.error.message,
+                        errorRequestId = result.error.requestId,
+                    )
                 }
             }
         }
@@ -351,23 +392,32 @@ class WardrobeViewModel @Inject constructor(
                     when (saveResult) {
                         is ApiResult.Success -> _uiState.update {
                             it.copy(
-                                transientMessageTr = "Kombin gardırobunuza kaydedildi.",
+                                transientMessageTr = strings.get(R.string.wardrobe_msg_outfit_saved),
                                 errorMessage = null,
+                                errorRequestId = null,
                             )
                         }
                         is ApiResult.Failure -> _uiState.update {
-                            it.copy(errorMessage = saveResult.error.message)
+                            it.copy(
+                                errorMessage = saveResult.error.message,
+                                errorRequestId = saveResult.error.requestId,
+                            )
                         }
                     }
                 }
                 is ApiResult.Failure -> _uiState.update {
-                    it.copy(errorMessage = anchorResult.error.message)
+                    it.copy(
+                        errorMessage = anchorResult.error.message,
+                        errorRequestId = anchorResult.error.requestId,
+                    )
                 }
             }
         }
     }
 
     fun consumeTransientMessages() {
-        _uiState.update { it.copy(transientMessageTr = null, errorMessage = null) }
+        _uiState.update {
+            it.copy(transientMessageTr = null, errorMessage = null, errorRequestId = null)
+        }
     }
 }

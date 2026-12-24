@@ -1,13 +1,20 @@
 package com.styloai.app.feature.profile.domain
 
+import androidx.annotation.StringRes
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.feature.profile.data.BodyProfileUpsertRequestDto
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.round
 
-enum class LengthUnit(val wireCode: String, val displayTr: String) {
-    CM("cm", "cm"),
-    INCH("in", "inç"),
+enum class LengthUnit(
+    val wireCode: String,
+    @StringRes val labelRes: Int,
+) {
+    CM("cm", R.string.unit_cm),
+    INCH("in", R.string.unit_inch),
     ;
 
     companion object {
@@ -16,13 +23,13 @@ enum class LengthUnit(val wireCode: String, val displayTr: String) {
     }
 }
 
-enum class MeasurementGuidePoint(val labelTr: String) {
-    HEIGHT("Boy"),
-    SHOULDER("Omuz Genişliği"),
-    CHEST("Göğüs Çevresi"),
-    WAIST("Bel Çevresi"),
-    HIP("Kalça Çevresi"),
-    INSEAM("İç Bacak Boyu"),
+enum class MeasurementGuidePoint(@StringRes val labelRes: Int) {
+    HEIGHT(R.string.profile_point_height),
+    SHOULDER(R.string.profile_point_shoulder),
+    CHEST(R.string.profile_point_chest),
+    WAIST(R.string.profile_point_waist),
+    HIP(R.string.profile_point_hip),
+    INSEAM(R.string.profile_point_inseam),
 }
 
 data class MeasurementFormInputs(
@@ -46,7 +53,10 @@ sealed interface FullProfileValidationResult {
     data class Invalid(val fieldErrors: Map<String, String>) : FullProfileValidationResult
 }
 
-class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
+class ValidateAndConvertMeasurementsUseCase @Inject constructor(
+    private val strings: StringResolver,
+) {
+    constructor() : this(JvmStringsXmlResolver)
 
     fun convertFormUnit(form: MeasurementFormInputs, targetUnit: LengthUnit): MeasurementFormInputs {
         if (form.unit == targetUnit) return form
@@ -86,7 +96,7 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
                     minCm = HEIGHT_CM_MIN,
                     maxCm = HEIGHT_CM_MAX,
                     fieldKey = "height",
-                    labelTr = "Boy",
+                    labelRes = R.string.profile_point_height,
                     errors = errors,
                 )
                 validateWeightKg(form.weightKgInput, errors)
@@ -98,7 +108,7 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
                     minCm = CHEST_CM_MIN,
                     maxCm = CHEST_CM_MAX,
                     fieldKey = "chest",
-                    labelTr = "Göğüs çevresi",
+                    labelRes = R.string.profile_point_chest,
                     errors = errors,
                 )
                 validateRequiredLength(
@@ -107,7 +117,7 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
                     minCm = WAIST_CM_MIN,
                     maxCm = WAIST_CM_MAX,
                     fieldKey = "waist",
-                    labelTr = "Bel çevresi",
+                    labelRes = R.string.profile_point_waist,
                     errors = errors,
                 )
                 validateOptionalLength(
@@ -116,7 +126,7 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
                     minCm = SHOULDER_CM_MIN,
                     maxCm = SHOULDER_CM_MAX,
                     fieldKey = "shoulder",
-                    labelTr = "Omuz genişliği",
+                    labelRes = R.string.profile_point_shoulder,
                     errors = errors,
                 )
             }
@@ -127,7 +137,7 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
                     minCm = HIP_CM_MIN,
                     maxCm = HIP_CM_MAX,
                     fieldKey = "hip",
-                    labelTr = "Kalça çevresi",
+                    labelRes = R.string.profile_point_hip,
                     errors = errors,
                 )
                 validateOptionalLength(
@@ -136,7 +146,7 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
                     minCm = INSEAM_CM_MIN,
                     maxCm = INSEAM_CM_MAX,
                     fieldKey = "inseam",
-                    labelTr = "İç bacak boyu",
+                    labelRes = R.string.profile_point_inseam,
                     errors = errors,
                 )
             }
@@ -188,12 +198,13 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
         minCm: Double,
         maxCm: Double,
         fieldKey: String,
-        labelTr: String,
+        @StringRes labelRes: Int,
         errors: MutableMap<String, String>,
     ) {
+        val labelTr = strings.get(labelRes)
         val num = parseNumber(raw)
         if (num == null) {
-            errors[fieldKey] = "$labelTr zorunludur."
+            errors[fieldKey] = strings.get(R.string.profile_err_field_required, labelTr)
             return
         }
         val cm = toCm(num, unit)
@@ -208,13 +219,14 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
         minCm: Double,
         maxCm: Double,
         fieldKey: String,
-        labelTr: String,
+        @StringRes labelRes: Int,
         errors: MutableMap<String, String>,
     ) {
         if (raw.isBlank()) return
+        val labelTr = strings.get(labelRes)
         val num = parseNumber(raw)
         if (num == null) {
-            errors[fieldKey] = "$labelTr sayısal olmalıdır."
+            errors[fieldKey] = strings.get(R.string.profile_err_field_numeric, labelTr)
             return
         }
         val cm = toCm(num, unit)
@@ -226,11 +238,15 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
     private fun validateWeightKg(raw: String, errors: MutableMap<String, String>) {
         val kg = parseNumber(raw)
         if (kg == null) {
-            errors["weight"] = "Kilo zorunludur."
+            errors["weight"] = strings.get(R.string.profile_err_weight_required)
             return
         }
         if (kg < WEIGHT_KG_MIN || kg > WEIGHT_KG_MAX) {
-            errors["weight"] = "Kilo ${WEIGHT_KG_MIN.toInt()} - ${WEIGHT_KG_MAX.toInt()} kg aralığında olmalıdır."
+            errors["weight"] = strings.get(
+                R.string.profile_err_weight_range,
+                WEIGHT_KG_MIN.toInt(),
+                WEIGHT_KG_MAX.toInt(),
+            )
         }
     }
 
@@ -240,11 +256,11 @@ class ValidateAndConvertMeasurementsUseCase @Inject constructor() {
         maxCm: Double,
         unit: LengthUnit,
     ): String = if (unit == LengthUnit.CM) {
-        "$labelTr ${minCm.toInt()} - ${maxCm.toInt()} cm aralığında olmalıdır."
+        strings.get(R.string.profile_err_range_cm, labelTr, minCm.toInt(), maxCm.toInt())
     } else {
         val minIn = formatOneDecimal(minCm / CM_PER_INCH)
         val maxIn = formatOneDecimal(maxCm / CM_PER_INCH)
-        "$labelTr $minIn - $maxIn inç aralığında olmalıdır."
+        strings.get(R.string.profile_err_range_inch, labelTr, minIn, maxIn)
     }
 
     private fun toCm(value: Double, unit: LengthUnit): Double =

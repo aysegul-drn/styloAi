@@ -1,6 +1,10 @@
 package com.styloai.app.feature.tryon.data
 
+import androidx.annotation.StringRes
 import com.squareup.moshi.Json
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 
 data class TryOnCreateRequestDto(
     @Json(name = "product_id") val productId: String,
@@ -76,24 +80,33 @@ object TryOnStates {
 
     fun isTerminal(state: String): Boolean = state in TERMINAL
 
-    fun labelTr(state: String): String = when (state) {
-        QUEUED -> "Sıraya alındı"
-        PREPROCESSING -> "Fotoğraf hazırlanıyor"
-        PARSING_GARMENT -> "Kıyafet analiz ediliyor"
-        FITTING -> "Kıyafet üzerinize giydiriliyor"
-        POSTPROCESSING -> "Son rötuşlar ve filigran ekleniyor"
-        DONE -> "Hazır"
-        FAILED -> "İşlem tamamlanamadı"
-        CANCELLED -> "İptal edildi"
-        else -> "İşleniyor"
+    @StringRes
+    fun labelRes(state: String): Int = when (state) {
+        QUEUED -> R.string.tryon_stage_queued
+        PREPROCESSING -> R.string.tryon_stage_preprocessing
+        PARSING_GARMENT -> R.string.tryon_stage_parsing_garment
+        FITTING -> R.string.tryon_stage_fitting
+        POSTPROCESSING -> R.string.tryon_stage_postprocessing
+        DONE -> R.string.tryon_stage_done
+        FAILED -> R.string.tryon_stage_failed
+        CANCELLED -> R.string.tryon_stage_cancelled
+        else -> R.string.tryon_stage_processing
     }
+
+    fun labelTr(
+        state: String,
+        strings: StringResolver = JvmStringsXmlResolver,
+    ): String = strings.get(labelRes(state))
 
     fun stepIndex(state: String): Int = ACTIVE_STEPS.indexOf(state).coerceAtLeast(0)
 }
 
-enum class TryOnReportReason(val apiValue: String, val labelTr: String) {
-    INAPPROPRIATE("inappropriate", "Uygunsuz içerik"),
-    DISTORTED("distorted", "Bozuk veya gerçek dışı görüntü"),
-    WRONG_GARMENT("wrong_garment", "Yanlış kıyafet uygulandı"),
-    OTHER("other", "Diğer sorun"),
+enum class TryOnReportReason(
+    val apiValue: String,
+    @StringRes val labelRes: Int,
+) {
+    INAPPROPRIATE("inappropriate", R.string.tryon_reason_inappropriate),
+    DISTORTED("distorted", R.string.tryon_reason_distorted),
+    WRONG_GARMENT("wrong_garment", R.string.tryon_reason_wrong_garment),
+    OTHER("other", R.string.tryon_reason_other),
 }

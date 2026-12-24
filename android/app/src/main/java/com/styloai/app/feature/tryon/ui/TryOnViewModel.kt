@@ -2,6 +2,9 @@ package com.styloai.app.feature.tryon.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiError
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.auth.data.AuthGateway
@@ -43,18 +46,20 @@ data class TryOnUiState(
     val phase: TryOnPhase = TryOnPhase.IDLE,
     val stage: String = TryOnStates.QUEUED,
     val status: String = TryOnStates.QUEUED,
-    val stageLabelTr: String = TryOnStates.labelTr(TryOnStates.QUEUED),
+    val stageLabelTr: String = "",
     val stageStepIndex: Int = 0,
     val remainingDailyQuota: Int = DEFAULT_DAILY_QUOTA,
     val dailyQuotaLimit: Int = DEFAULT_DAILY_QUOTA,
     val cachedResult: Boolean = false,
     val originalPhotoUrl: String? = null,
+    val originalPhotoObjectKey: String? = null,
     val resultImageUrl: String? = null,
-    val disclaimerTr: String = DEFAULT_DISCLAIMER_TR,
+    val disclaimerTr: String = "",
     val fitBadge: FitBadgeSummary? = null,
     val connectionNoticeTr: String? = null,
     val errorMessageTr: String? = null,
     val errorCode: String? = null,
+    val errorRequestId: String? = null,
     val quotaRefunded: Boolean = false,
     val showConsentDialog: Boolean = false,
     val missingConsents: List<String> = emptyList(),
@@ -67,8 +72,6 @@ data class TryOnUiState(
 ) {
     companion object {
         const val DEFAULT_DAILY_QUOTA = 5
-        const val DEFAULT_DISCLAIMER_TR =
-            "Tahmini AI görünümüdür; kesin ölçü uyumu için Beden Raporunu esas alın."
     }
 }
 
@@ -78,9 +81,22 @@ class TryOnViewModel @Inject constructor(
     private val authGateway: AuthGateway,
     private val bodyProfileGateway: BodyProfileGateway,
     private val fitGateway: FitGateway,
+    private val strings: StringResolver,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(TryOnUiState())
+    constructor(
+        tryOnGateway: TryOnGateway,
+        authGateway: AuthGateway,
+        bodyProfileGateway: BodyProfileGateway,
+        fitGateway: FitGateway,
+    ) : this(tryOnGateway, authGateway, bodyProfileGateway, fitGateway, JvmStringsXmlResolver)
+
+    private val _uiState = MutableStateFlow(
+        TryOnUiState(
+            stageLabelTr = TryOnStates.labelTr(TryOnStates.QUEUED, strings),
+            disclaimerTr = strings.get(R.string.tryon_default_disclaimer),
+        ),
+    )
     val uiState: StateFlow<TryOnUiState> = _uiState.asStateFlow()
 
     private var progressJob: Job? = null
@@ -106,7 +122,12 @@ class TryOnViewModel @Inject constructor(
         viewModelScope.launch {
             when (val photoResult = bodyProfileGateway.getBodyPhotoStatus()) {
                 is ApiResult.Success -> {
-                    _uiState.update { it.copy(originalPhotoUrl = photoResult.data.presignedUrl) }
+                    _uiState.update {
+                        it.copy(
+                            originalPhotoUrl = photoResult.data.presignedUrl,
+                            originalPhotoObjectKey = photoResult.data.objectKey,
+                        )
+                    }
                 }
                 is ApiResult.Failure -> Unit
             }
@@ -150,10 +171,11 @@ class TryOnViewModel @Inject constructor(
                 phase = TryOnPhase.PREPARING,
                 stage = TryOnStates.QUEUED,
                 status = TryOnStates.QUEUED,
-                stageLabelTr = TryOnStates.labelTr(TryOnStates.QUEUED),
+                stageLabelTr = TryOnStates.labelTr(TryOnStates.QUEUED, strings),
                 stageStepIndex = 0,
                 errorMessageTr = null,
                 errorCode = null,
+                errorRequestId = null,
                 quotaRefunded = false,
                 connectionNoticeTr = null,
                 reportFeedbackMessageTr = null,
@@ -161,10 +183,12 @@ class TryOnViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            when (val result = tryOnGateway.createTryOnJob(
-                productId = productId,
-                idempotencyKey = idempotencyKey,
-            )) {
+            when (
+                val result = tryOnGateway.createTryOnJob(
+                    productId = productId,
+                    idempotencyKey = idempotencyKey,
+                )
+            ) {
                 is ApiResult.Success -> {
                     val job = result.data
                     val quotaAfter = if (job.cached) {
@@ -190,6 +214,7 @@ class TryOnViewModel @Inject constructor(
                 phase = TryOnPhase.WAITING,
                 errorMessageTr = null,
                 errorCode = null,
+                errorRequestId = null,
             )
         }
         viewModelScope.launch {
@@ -209,7 +234,7 @@ class TryOnViewModel @Inject constructor(
         val missing = _uiState.value.missingConsents.ifEmpty {
             listOf(ConsentTypes.ACIK_RIZA_FOTO, ConsentTypes.YURTDISI_AKTARIM_AI)
         }
-        _uiState.update { it.copy(isConsentSubmitting = true, errorMessageTr = null) }
+        _uiState.update { it.copy(isConsentSubmitting = true, errorMessageTr = null, errorRequestId = null) }
         viewModelScope.launch {
             var failedError: ApiError? = null
             for (consentType in missing) {
@@ -226,6 +251,7 @@ class TryOnViewModel @Inject constructor(
                     it.copy(
                         isConsentSubmitting = false,
                         errorMessageTr = failedError.message,
+                        errorRequestId = failedError.requestId,
                     )
                 }
             } else {
@@ -261,11 +287,12 @@ class TryOnViewModel @Inject constructor(
                             phase = TryOnPhase.CANCELLED,
                             status = TryOnStates.CANCELLED,
                             stage = TryOnStates.CANCELLED,
-                            stageLabelTr = TryOnStates.labelTr(TryOnStates.CANCELLED),
+                            stageLabelTr = TryOnStates.labelTr(TryOnStates.CANCELLED, strings),
                             quotaRefunded = true,
                             remainingDailyQuota = (it.remainingDailyQuota + 1)
                                 .coerceAtMost(it.dailyQuotaLimit),
-                            errorMessageTr = "Deneme iptal edildi; günlük hakkınız iade edildi.",
+                            errorMessageTr = strings.get(R.string.tryon_msg_cancelled_refunded),
+                            errorRequestId = null,
                         )
                     }
                 }
@@ -274,6 +301,7 @@ class TryOnViewModel @Inject constructor(
                         it.copy(
                             isCancelling = false,
                             errorMessageTr = result.error.message,
+                            errorRequestId = result.error.requestId,
                         )
                     }
                 }
@@ -299,8 +327,7 @@ class TryOnViewModel @Inject constructor(
                         it.copy(
                             isSubmittingReport = false,
                             showReportSheet = false,
-                            reportFeedbackMessageTr =
-                                "Bildiriminiz alındı. İnceleme ekibimiz kalite kontrolü yapacaktır.",
+                            reportFeedbackMessageTr = strings.get(R.string.tryon_msg_report_received),
                         )
                     }
                 }
@@ -319,7 +346,7 @@ class TryOnViewModel @Inject constructor(
     fun onAddToWardrobeClicked() {
         _uiState.update {
             it.copy(
-                wardrobeMessageTr = "Ürün Dijital Gardırobunuza eklendi.",
+                wardrobeMessageTr = strings.get(R.string.tryon_msg_added_to_wardrobe),
             )
         }
     }
@@ -345,7 +372,7 @@ class TryOnViewModel @Inject constructor(
                                 phase = phase,
                                 status = update.status,
                                 stage = update.stage,
-                                stageLabelTr = TryOnStates.labelTr(update.stage),
+                                stageLabelTr = TryOnStates.labelTr(update.stage, strings),
                                 stageStepIndex = TryOnStates.stepIndex(update.stage),
                                 resultImageUrl = update.resultPresignedUrl ?: current.resultImageUrl,
                                 errorCode = update.errorCode,
@@ -391,10 +418,12 @@ class TryOnViewModel @Inject constructor(
                 phase = phase,
                 status = job.status,
                 stage = job.stage,
-                stageLabelTr = TryOnStates.labelTr(job.stage),
+                stageLabelTr = TryOnStates.labelTr(job.stage, strings),
                 stageStepIndex = TryOnStates.stepIndex(job.stage),
                 cachedResult = job.cached,
-                disclaimerTr = job.disclaimerTr.ifBlank { TryOnUiState.DEFAULT_DISCLAIMER_TR },
+                disclaimerTr = job.disclaimerTr.ifBlank {
+                    strings.get(R.string.tryon_default_disclaimer)
+                },
                 resultImageUrl = job.resultPresignedUrl ?: current.resultImageUrl,
                 errorCode = job.errorCode,
                 remainingDailyQuota = nextQuota,
@@ -422,6 +451,7 @@ class TryOnViewModel @Inject constructor(
                         missingConsents = missing,
                         errorCode = error.code,
                         errorMessageTr = error.message,
+                        errorRequestId = error.requestId,
                     )
                 }
             }
@@ -431,9 +461,10 @@ class TryOnViewModel @Inject constructor(
                         phase = TryOnPhase.FAILED,
                         remainingDailyQuota = 0,
                         errorCode = error.code,
+                        errorRequestId = error.requestId,
                         quotaRefunded = false,
                         errorMessageTr = error.message.ifBlank {
-                            "Günlük sanal kabin hakkınız doldu. Yarın tekrar deneyebilirsiniz."
+                            strings.get(R.string.tryon_err_quota_exceeded)
                         },
                     )
                 }
@@ -443,9 +474,10 @@ class TryOnViewModel @Inject constructor(
                     it.copy(
                         phase = TryOnPhase.FAILED,
                         errorCode = error.code,
+                        errorRequestId = error.requestId,
                         quotaRefunded = false,
                         errorMessageTr = error.message.ifBlank {
-                            "Devam eden bir sanal giydirme işleminiz var. Lütfen tamamlanmasını bekleyin."
+                            strings.get(R.string.tryon_err_active_job_exists)
                         },
                     )
                 }
@@ -455,9 +487,10 @@ class TryOnViewModel @Inject constructor(
                     it.copy(
                         phase = TryOnPhase.FAILED,
                         errorCode = error.code,
+                        errorRequestId = error.requestId,
                         quotaRefunded = false,
                         errorMessageTr = error.message.ifBlank {
-                            "Sanal kabin başlatılamadı. Lütfen tekrar deneyin."
+                            strings.get(R.string.tryon_err_start_failed)
                         },
                     )
                 }
@@ -474,12 +507,12 @@ class TryOnViewModel @Inject constructor(
 
     private fun friendlyErrorMessage(errorCode: String?, refunded: Boolean): String {
         val base = when (errorCode) {
-            "UNSUPPORTED_CATEGORY" -> "Bu ürün kategorisi sanal giydirmeyi henüz desteklemiyor."
-            "OUTPUT_SAFETY_BLOCKED" -> "Güvenlik filtresi nedeniyle sonuç oluşturulamadı."
-            "PROVIDER_TIMEOUT" -> "Yapay zekâ servisi zaman aşımına uğradı."
-            "INVALID_OUTPUT" -> "Görsel beklenen kalitede üretilemedi."
-            else -> "Sanal giydirme sırasında bir hata oluştu."
+            "UNSUPPORTED_CATEGORY" -> strings.get(R.string.tryon_err_unsupported_category)
+            "OUTPUT_SAFETY_BLOCKED" -> strings.get(R.string.tryon_err_safety_blocked)
+            "PROVIDER_TIMEOUT" -> strings.get(R.string.tryon_err_provider_timeout)
+            "INVALID_OUTPUT" -> strings.get(R.string.tryon_err_invalid_output)
+            else -> strings.get(R.string.tryon_err_generic_failure)
         }
-        return if (refunded) "$base Hakkınız otomatik olarak iade edildi." else base
+        return if (refunded) strings.get(R.string.tryon_err_refund_suffix, base) else base
     }
 }

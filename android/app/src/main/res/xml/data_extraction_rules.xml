@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    F12-7: Excludes sensitive encrypted auth tokens, Tink master keysets, local Room wardrobe cache,
+    and private full-body / VTON image caches from Android 12+ cloud backup & device transfer.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="styloai_secure_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+        <exclude domain="database" path="styloai_wardrobe.db" />
+        <exclude domain="database" path="styloai_wardrobe.db-shm" />
+        <exclude domain="database" path="styloai_wardrobe.db-wal" />
+        <exclude domain="file" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="styloai_secure_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+        <exclude domain="database" path="styloai_wardrobe.db" />
+        <exclude domain="database" path="styloai_wardrobe.db-shm" />
+        <exclude domain="database" path="styloai_wardrobe.db-wal" />
+        <exclude domain="file" path="." />
+    </device-transfer>
+</data-extraction-rules>

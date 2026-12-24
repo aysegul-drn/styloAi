@@ -5,13 +5,19 @@ import androidx.room.Room
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import com.styloai.app.BuildConfig
+import com.styloai.app.core.localization.AndroidStringResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.AuthHeaderInterceptor
+import com.styloai.app.core.network.ConnectivityObserver
+import com.styloai.app.core.network.NetworkConnectivityObserver
 import com.styloai.app.core.network.RefreshedTokenPair
 import com.styloai.app.core.network.TokenRefreshAuthenticator
 import com.styloai.app.core.network.TokenRefreshPerformer
 import com.styloai.app.core.security.EncryptedPrefsTokenStorage
 import com.styloai.app.core.security.SslPinningConfig
 import com.styloai.app.core.security.TokenStorage
+import com.styloai.app.ui.theme.SharedPrefsThemePreferenceStorage
+import com.styloai.app.ui.theme.ThemePreferenceStorage
 import com.styloai.app.feature.auth.data.AuthApiService
 import com.styloai.app.feature.auth.data.AuthGateway
 import com.styloai.app.feature.auth.data.AuthRefreshRequestDto
@@ -94,6 +100,18 @@ abstract class SecurityBindingsModule {
     @Binds
     @Singleton
     abstract fun bindWardrobeLocalCleaner(impl: WardrobeRepository): WardrobeLocalCleaner
+
+    @Binds
+    @Singleton
+    abstract fun bindStringResolver(impl: AndroidStringResolver): StringResolver
+
+    @Binds
+    @Singleton
+    abstract fun bindConnectivityObserver(impl: NetworkConnectivityObserver): ConnectivityObserver
+
+    @Binds
+    @Singleton
+    abstract fun bindThemePreferenceStorage(impl: SharedPrefsThemePreferenceStorage): ThemePreferenceStorage
 }
 
 @Module

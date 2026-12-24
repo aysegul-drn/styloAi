@@ -1,7 +1,9 @@
 package com.styloai.app.feature.outfits.ui
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.styloai.app.R
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.outfits.data.OutfitGateway
 import com.styloai.app.feature.outfits.data.OutfitRecommendResponseDto
@@ -13,10 +15,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class OutfitOccasionOption(val apiValue: String, val labelTr: String) {
-    CASUAL("casual", "Günlük"),
-    OFFICE("office", "Ofis"),
-    EVENING("evening", "Davet"),
+enum class OutfitOccasionOption(
+    val apiValue: String,
+    @StringRes val labelRes: Int,
+) {
+    CASUAL("casual", R.string.outfit_occasion_casual),
+    OFFICE("office", R.string.outfit_occasion_office),
+    EVENING("evening", R.string.outfit_occasion_evening),
 }
 
 data class OutfitRecommendUiState(
@@ -25,6 +30,7 @@ data class OutfitRecommendUiState(
     val isLoading: Boolean = false,
     val response: OutfitRecommendResponseDto? = null,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
     val cachedByOccasion: Map<OutfitOccasionOption, OutfitRecommendResponseDto> = emptyMap(),
 )
 
@@ -50,7 +56,7 @@ class OutfitRecommendViewModel @Inject constructor(
                     selectedOccasion = occasion,
                 )
             } else {
-                it.copy(errorMessage = null)
+                it.copy(errorMessage = null, errorRequestId = null)
             }
         }
         fetchRecommendations(productHash, occasion, forceRefresh = forceRefresh)
@@ -69,13 +75,14 @@ class OutfitRecommendViewModel @Inject constructor(
                     response = cached.copy(cacheHit = true),
                     isLoading = false,
                     errorMessage = null,
+                    errorRequestId = null,
                 )
             }
             return
         }
 
         _uiState.update {
-            it.copy(selectedOccasion = occasion, errorMessage = null)
+            it.copy(selectedOccasion = occasion, errorMessage = null, errorRequestId = null)
         }
         fetchRecommendations(current.productHash, occasion, forceRefresh = false)
     }
@@ -92,13 +99,14 @@ class OutfitRecommendViewModel @Inject constructor(
                         response = cached.copy(cacheHit = true),
                         isLoading = false,
                         errorMessage = null,
+                        errorRequestId = null,
                     )
                 }
                 return
             }
         }
 
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        _uiState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
         viewModelScope.launch {
             when (val result = outfitGateway.recommendOutfits(productHash, occasion.apiValue)) {
                 is ApiResult.Success -> {
@@ -114,6 +122,7 @@ class OutfitRecommendViewModel @Inject constructor(
                                 isLoading = false,
                                 response = result.data,
                                 errorMessage = null,
+                                errorRequestId = null,
                                 cachedByOccasion = state.cachedByOccasion + (occasion to result.data),
                             )
                         }
@@ -124,6 +133,7 @@ class OutfitRecommendViewModel @Inject constructor(
                         it.copy(
                             isLoading = false,
                             errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
                         )
                     }
                 }

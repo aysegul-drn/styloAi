@@ -17,9 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,20 +49,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.styloai.app.R
+import com.styloai.app.core.localization.StyloFormatters
 import com.styloai.app.feature.outfits.ui.MarketplaceLinkLauncher
 import com.styloai.app.feature.wardrobe.data.SavedOutfitLocalItem
 import com.styloai.app.feature.wardrobe.data.WardrobeLocalItem
-import com.styloai.app.ui.theme.EarthBrown
-import com.styloai.app.ui.theme.EarthBrownContainer
-import com.styloai.app.ui.theme.ForestGreen
-import com.styloai.app.ui.theme.ForestGreenContainer
-import com.styloai.app.ui.theme.OnEarthBrownContainer
-import com.styloai.app.ui.theme.OnForestGreenContainer
-import com.styloai.app.ui.theme.PureWhiteSurface
-import com.styloai.app.ui.theme.SoftSurfaceVariant
+import com.styloai.app.ui.components.StyloEmptyState
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.StyloLoadingSkeleton
+import com.styloai.app.ui.components.StyloOfflineBanner
+import com.styloai.app.ui.components.minTouchTarget
+import com.styloai.app.ui.theme.StyloThemeTokens
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -90,6 +96,8 @@ fun WardrobeScreen(
     onNavigateBack: () -> Unit,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val undoLabel = stringResource(R.string.action_undo)
 
     LaunchedEffect(Unit) {
         onSync()
@@ -97,9 +105,13 @@ fun WardrobeScreen(
 
     LaunchedEffect(state.pendingDeletedItem?.id) {
         val deleted = state.pendingDeletedItem ?: return@LaunchedEffect
+        val message = context.getString(
+            R.string.wardrobe_snack_item_removed,
+            deleted.title.take(36),
+        )
         val result = snackbarHostState.showSnackbar(
-            message = "\"${deleted.title.take(36)}\" gardıroptan kaldırıldı.",
-            actionLabel = "Geri Al",
+            message = message,
+            actionLabel = undoLabel,
             duration = SnackbarDuration.Short,
         )
         if (result == SnackbarResult.ActionPerformed) {
@@ -109,8 +121,8 @@ fun WardrobeScreen(
         }
     }
 
-    LaunchedEffect(state.transientMessageTr, state.errorMessage) {
-        val msg = state.errorMessage ?: state.transientMessageTr ?: return@LaunchedEffect
+    LaunchedEffect(state.transientMessageTr) {
+        val msg = state.transientMessageTr ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(message = msg)
         onConsumeMessages()
     }
@@ -120,20 +132,29 @@ fun WardrobeScreen(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
             if (state.activeTab == WardrobeTab.ITEMS && state.selectedCompareIds.isNotEmpty()) {
+                val missingCount = (2 - state.selectedCompareIds.size).coerceAtLeast(1)
                 Surface(
                     tonalElevation = 6.dp,
                     shadowElevation = 8.dp,
-                    color = PureWhiteSurface,
+                    color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        TextButton(onClick = onClearCompare) {
-                            Text("Temizle (${state.selectedCompareIds.size}/2)")
+                        TextButton(
+                            onClick = onClearCompare,
+                            modifier = Modifier.minTouchTarget(),
+                        ) {
+                            Text(
+                                stringResource(
+                                    R.string.wardrobe_btn_clear_compare,
+                                    state.selectedCompareIds.size,
+                                ),
+                            )
                         }
                         Button(
                             enabled = state.canLaunchCompare,
@@ -145,14 +166,19 @@ fun WardrobeScreen(
                                     )
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .minTouchTarget(),
                         ) {
                             Text(
                                 if (state.canLaunchCompare) {
-                                    "Yan Yana Kıyasla"
+                                    stringResource(R.string.wardrobe_btn_launch_compare)
                                 } else {
-                                    "Kıyas için 1 ürün daha seçin"
+                                    pluralStringResource(
+                                        R.plurals.wardrobe_compare_need_more,
+                                        missingCount,
+                                        missingCount,
+                                    )
                                 },
                             )
                         }
@@ -166,24 +192,41 @@ fun WardrobeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "Dijital Gardırobum",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.wardrobe_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.wardrobe_item_count,
+                            state.allItems.size,
+                            state.allItems.size,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onSync) {
-                        Text("Yenile")
+                    OutlinedButton(
+                        onClick = onSync,
+                        modifier = Modifier.minTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.action_refresh))
                     }
-                    OutlinedButton(onClick = onNavigateBack) {
-                        Text("Geri")
+                    OutlinedButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.minTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.action_back))
                     }
                 }
             }
@@ -191,25 +234,22 @@ fun WardrobeScreen(
             if (state.isSyncing) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = ForestGreen,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
 
-            if (state.isOfflineMode) {
-                Surface(
-                    color = EarthBrownContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(
-                        text = "Çevrimdışı mod — gardırop ve beden özetleri yerel önbellekten gösteriliyor.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OnEarthBrownContainer,
-                        modifier = Modifier.padding(10.dp),
-                    )
-                }
+            StyloOfflineBanner(
+                isOffline = state.isOfflineMode,
+                message = stringResource(R.string.wardrobe_offline_banner),
+            )
+
+            state.errorMessage?.let { errMsg ->
+                StyloErrorCard(
+                    message = errMsg,
+                    requestId = state.errorRequestId,
+                    onRetry = onSync,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
             }
 
             TabRow(selectedTabIndex = state.activeTab.ordinal) {
@@ -217,7 +257,8 @@ fun WardrobeScreen(
                     Tab(
                         selected = state.activeTab == tab,
                         onClick = { onSelectTab(tab) },
-                        text = { Text(tab.labelTr) },
+                        modifier = Modifier.minTouchTarget(),
+                        text = { Text(stringResource(tab.labelRes)) },
                     )
                 }
             }
@@ -229,27 +270,36 @@ fun WardrobeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         WardrobeFilter.entries.forEach { filter ->
                             FilterChip(
                                 selected = state.selectedFilter == filter,
                                 onClick = { onSelectFilter(filter) },
-                                label = { Text(filter.labelTr) },
+                                label = { Text(stringResource(filter.labelRes)) },
+                                modifier = Modifier.minTouchTarget(),
                             )
                         }
                     }
 
-                    if (state.filteredItems.isEmpty()) {
+                    if (state.isSyncing && state.allItems.isEmpty()) {
+                        StyloLoadingSkeleton(
+                            rowCount = 4,
+                            blockHeight = 56.dp,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    } else if (state.filteredItems.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(24.dp),
+                                .padding(20.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                text = "Bu filtrede henüz kayıtlı ürün bulunmuyor.",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            StyloEmptyState(
+                                title = stringResource(R.string.wardrobe_empty_items_title),
+                                description = stringResource(R.string.wardrobe_empty_items_body),
+                                primaryActionLabel = stringResource(R.string.wardrobe_empty_items_action),
+                                onPrimaryAction = onSync,
                             )
                         }
                     } else {
@@ -259,7 +309,7 @@ fun WardrobeScreen(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = 4.dp,
-                                bottom = 88.dp,
+                                bottom = 96.dp,
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -316,7 +366,7 @@ fun WardrobeScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SwipeableWardrobeCard(
     item: WardrobeLocalItem,
@@ -327,6 +377,11 @@ private fun SwipeableWardrobeCard(
     onInspectSummary: () -> Unit,
     onSwipedToDelete: () -> Unit,
 ) {
+    val extended = StyloThemeTokens.extendedColors
+    val favDesc = stringResource(R.string.cd_wardrobe_toggle_favorite, item.title)
+    val formattedDate = remember(item.updatedAt) {
+        StyloFormatters.formatIsoDateTr(item.updatedAt)
+    }
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             if (value == SwipeToDismissBoxValue.EndToStart) {
@@ -353,7 +408,7 @@ private fun SwipeableWardrobeCard(
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Text(
-                    text = "Sil",
+                    text = stringResource(R.string.action_delete),
                     color = MaterialTheme.colorScheme.onErrorContainer,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -363,12 +418,16 @@ private fun SwipeableWardrobeCard(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onInspectSummary),
+                .clickable(role = Role.Button, onClick = onInspectSummary),
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(
                 width = if (isSelectedForCompare) 2.dp else 1.dp,
-                color = if (isSelectedForCompare) ForestGreen else SoftSurfaceVariant,
+                color = if (isSelectedForCompare) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    extended.cardBorder
+                },
             ),
         ) {
             Column(
@@ -399,50 +458,68 @@ private fun SwipeableWardrobeCard(
                         }
                     }
 
-                    TextButton(onClick = onToggleFavorite) {
+                    TextButton(
+                        onClick = onToggleFavorite,
+                        modifier = Modifier
+                            .minTouchTarget()
+                            .semantics { contentDescription = favDesc },
+                    ) {
                         Text(
-                            text = if (item.isFavorite) "★ Favori" else "☆ Favori",
-                            color = if (item.isFavorite) EarthBrown else MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = if (item.isFavorite) {
+                                stringResource(R.string.wardrobe_favorite_active)
+                            } else {
+                                stringResource(R.string.wardrobe_favorite_inactive)
+                            },
+                            color = if (item.isFavorite) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
 
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = SoftSurfaceVariant,
+                        color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         Text(
-                            text = categoryGroupLabelTr(item.categoryGroup),
+                            text = categoryGroupLabelLocalized(item.categoryGroup),
                             style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = EarthBrownContainer,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
-                            text = seasonLabelTr(item.seasonTag),
+                            text = seasonLabelLocalized(item.seasonTag),
                             style = MaterialTheme.typography.labelSmall,
-                            color = OnEarthBrownContainer,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
                     }
                     item.fitScore?.let { score ->
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = ForestGreenContainer,
+                            color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Text(
-                                text = "Uyum $score/100 · ${item.recommendedSize ?: "-"}",
+                                text = stringResource(
+                                    R.string.wardrobe_fit_score_chip,
+                                    score,
+                                    item.recommendedSize ?: "-",
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = OnForestGreenContainer,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
                         }
@@ -451,7 +528,7 @@ private fun SwipeableWardrobeCard(
 
                 if (item.personalNote.isNotBlank()) {
                     Text(
-                        text = "Not: ${item.personalNote}",
+                        text = stringResource(R.string.wardrobe_personal_note_inline, item.personalNote),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -459,25 +536,49 @@ private fun SwipeableWardrobeCard(
                     )
                 }
 
-                Row(
+                if (formattedDate.isNotBlank()) {
+                    Text(
+                        text = stringResource(R.string.wardrobe_updated_date_inline, formattedDate),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = isSelectedForCompare,
                             onClick = onToggleCompare,
+                            modifier = Modifier.minTouchTarget(),
                             label = {
-                                Text(if (isSelectedForCompare) "Kıyasta Seçili" else "Kıyasla")
+                                Text(
+                                    if (isSelectedForCompare) {
+                                        stringResource(R.string.wardrobe_chip_selected_for_compare)
+                                    } else {
+                                        stringResource(R.string.wardrobe_chip_select_for_compare)
+                                    },
+                                )
                             },
                         )
-                        TextButton(onClick = onEditNote) {
-                            Text("Not Düzenle")
+                        TextButton(
+                            onClick = onEditNote,
+                            modifier = Modifier.minTouchTarget(),
+                        ) {
+                            Text(stringResource(R.string.wardrobe_btn_edit_note))
                         }
                     }
-                    TextButton(onClick = onInspectSummary) {
-                        Text("Rapor Özeti", color = ForestGreen)
+                    TextButton(
+                        onClick = onInspectSummary,
+                        modifier = Modifier.minTouchTarget(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.wardrobe_btn_report_summary),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
             }
@@ -491,17 +592,17 @@ private fun SavedOutfitsListSection(
     onDeleteOutfit: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val extended = StyloThemeTokens.extendedColors
     if (outfits.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(20.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "Henüz kayıtlı kombininiz bulunmuyor.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            StyloEmptyState(
+                title = stringResource(R.string.wardrobe_empty_outfits_title),
+                description = stringResource(R.string.wardrobe_empty_outfits_body),
             )
         }
         return
@@ -513,10 +614,20 @@ private fun SavedOutfitsListSection(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items = outfits, key = { it.id }) { outfit ->
+            val occasionText = occasionLabelLocalized(outfit.occasion)
+            val subHeader = if (!outfit.anchorTitle.isNullOrBlank()) {
+                stringResource(
+                    R.string.wardrobe_outfit_anchor_prefix,
+                    occasionText,
+                    outfit.anchorTitle,
+                )
+            } else {
+                occasionText
+            }
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-                border = BorderStroke(1.dp, SoftSurfaceVariant),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, extended.cardBorder),
             ) {
                 Column(
                     modifier = Modifier
@@ -536,23 +647,26 @@ private fun SavedOutfitsListSection(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = buildString {
-                                    append(occasionLabelTr(outfit.occasion))
-                                    outfit.anchorTitle?.let { append(" · Ana parça: $it") }
-                                },
+                                text = subHeader,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        TextButton(onClick = { onDeleteOutfit(outfit.id) }) {
-                            Text("Sil", color = MaterialTheme.colorScheme.error)
+                        TextButton(
+                            onClick = { onDeleteOutfit(outfit.id) },
+                            modifier = Modifier.minTouchTarget(),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.action_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
                         }
                     }
 
                     outfit.suggestions.forEach { card ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = SoftSurfaceVariant.copy(alpha = 0.55f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
@@ -571,14 +685,15 @@ private fun SavedOutfitsListSection(
                                     Text(
                                         text = card.harmonyLabelTr,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = ForestGreen,
+                                        color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
                                 card.marketplaceLinks.firstOrNull()?.let { link ->
                                     TextButton(
                                         onClick = { MarketplaceLinkLauncher.open(context, link) },
+                                        modifier = Modifier.minTouchTarget(),
                                     ) {
-                                        Text("İncele ↗")
+                                        Text(stringResource(R.string.wardrobe_btn_inspect_link))
                                     }
                                 }
                             }
@@ -600,20 +715,21 @@ private fun PersonalNoteBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val seasons = listOf(
-        "yaz" to "Yazlık",
-        "mevsimlik" to "Mevsimlik",
-        "kis" to "Kışlık",
+        "yaz" to stringResource(R.string.wardrobe_season_summer),
+        "mevsimlik" to stringResource(R.string.wardrobe_season_all),
+        "kis" to stringResource(R.string.wardrobe_season_winter),
     )
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "Kişisel Not & Sezon Etiketi",
+                text = stringResource(R.string.wardrobe_note_sheet_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -622,19 +738,23 @@ private fun PersonalNoteBottomSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 seasons.forEach { (code, label) ->
                     FilterChip(
                         selected = editor.seasonDraft == code,
                         onClick = { onSeasonChange(code) },
                         label = { Text(label) },
+                        modifier = Modifier.minTouchTarget(),
                     )
                 }
             }
             OutlinedTextField(
                 value = editor.noteDraft,
                 onValueChange = onNoteChange,
-                label = { Text("Kişisel notunuz (ör. Terzi paça boyu, kombin fikri)") },
+                label = { Text(stringResource(R.string.wardrobe_note_field_label)) },
                 minLines = 3,
                 maxLines = 5,
                 modifier = Modifier.fillMaxWidth(),
@@ -643,15 +763,24 @@ private fun PersonalNoteBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("İptal")
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.minTouchTarget(),
+                ) {
+                    Text(stringResource(R.string.action_cancel_short))
                 }
                 Button(
                     enabled = !editor.isSaving,
                     onClick = onSave,
-                    colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                    modifier = Modifier.minTouchTarget(),
                 ) {
-                    Text(if (editor.isSaving) "Kaydediliyor..." else "Kaydet")
+                    Text(
+                        if (editor.isSaving) {
+                            stringResource(R.string.action_saving)
+                        } else {
+                            stringResource(R.string.action_save)
+                        },
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -659,7 +788,7 @@ private fun PersonalNoteBottomSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun OfflineFitSummarySheet(
     item: WardrobeLocalItem,
@@ -670,6 +799,7 @@ private fun OfflineFitSummarySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -679,7 +809,9 @@ private fun OfflineFitSummarySheet(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                text = item.fabricSummaryTr.ifBlank { "Kumaş bilgisi belirtilmemiş" },
+                text = item.fabricSummaryTr.ifBlank {
+                    stringResource(R.string.wardrobe_fabric_unspecified)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -687,7 +819,7 @@ private fun OfflineFitSummarySheet(
             if (item.fitScore != null) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = ForestGreenContainer,
+                    color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(
@@ -695,37 +827,41 @@ private fun OfflineFitSummarySheet(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "Uyum Skoru: ${item.fitScore}/100 · Önerilen Beden: ${item.recommendedSize ?: "-"}",
+                            text = stringResource(
+                                R.string.wardrobe_summary_score_and_size,
+                                item.fitScore,
+                                item.recommendedSize ?: "-",
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = OnForestGreenContainer,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         item.alternativeSize?.let { alt ->
                             Text(
-                                text = "Alternatif Beden: $alt",
+                                text = stringResource(R.string.wardrobe_summary_alt_size, alt),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = OnForestGreenContainer,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                         if (item.sizeAdvice.isNotBlank()) {
                             Text(
                                 text = item.sizeAdvice,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = OnForestGreenContainer,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
                             )
                         }
                     }
                 }
             } else {
                 Text(
-                    text = "Bu ürün için henüz yerel beden raporu özeti kaydedilmemiş.",
+                    text = stringResource(R.string.wardrobe_summary_no_local_report),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
 
             if (item.warnings.isNotEmpty()) {
                 Text(
-                    text = "Kumaş & Kalıp Uyarıları",
+                    text = stringResource(R.string.wardrobe_summary_warnings_header),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -733,31 +869,35 @@ private fun OfflineFitSummarySheet(
                     Text(
                         text = "• ${warning.messageTr}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = EarthBrown,
+                        color = MaterialTheme.colorScheme.secondary,
                     )
                 }
             }
 
             if (item.personalNote.isNotBlank()) {
                 Text(
-                    text = "Kişisel Not: ${item.personalNote}",
+                    text = stringResource(R.string.wardrobe_summary_personal_note, item.personalNote),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TextButton(onClick = onDismiss) {
-                    Text("Kapat")
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.minTouchTarget(),
+                ) {
+                    Text(stringResource(R.string.action_close))
                 }
                 if (!item.productId.isNullOrBlank()) {
                     Button(
                         onClick = onOpenFullFitReport,
-                        colors = ButtonDefaults.buttonColors(containerColor = ForestGreen),
+                        modifier = Modifier.minTouchTarget(),
                     ) {
-                        Text("Detaylı Beden Raporu")
+                        Text(stringResource(R.string.wardrobe_btn_full_fit_report))
                     }
                 }
             }
@@ -766,22 +906,25 @@ private fun OfflineFitSummarySheet(
     }
 }
 
-internal fun categoryGroupLabelTr(group: String): String = when (group) {
-    "upper" -> "Üst Giyim"
-    "lower" -> "Alt Giyim"
-    "dress" -> "Elbise"
-    "outerwear" -> "Dış Giyim"
+@Composable
+internal fun categoryGroupLabelLocalized(group: String): String = when (group) {
+    "upper" -> stringResource(R.string.wardrobe_category_upper)
+    "lower" -> stringResource(R.string.wardrobe_category_lower)
+    "dress" -> stringResource(R.string.wardrobe_category_dress)
+    "outerwear" -> stringResource(R.string.wardrobe_category_outerwear)
     else -> group
 }
 
-internal fun seasonLabelTr(season: String): String = when (season) {
-    "yaz" -> "Yazlık"
-    "kis" -> "Kışlık"
-    else -> "Mevsimlik"
+@Composable
+internal fun seasonLabelLocalized(season: String): String = when (season) {
+    "yaz" -> stringResource(R.string.wardrobe_season_summer)
+    "kis" -> stringResource(R.string.wardrobe_season_winter)
+    else -> stringResource(R.string.wardrobe_season_all)
 }
 
-private fun occasionLabelTr(occasion: String): String = when (occasion) {
-    "office" -> "Ofis"
-    "evening" -> "Gece / Davet"
-    else -> "Günlük"
+@Composable
+private fun occasionLabelLocalized(occasion: String): String = when (occasion) {
+    "office" -> stringResource(R.string.wardrobe_occasion_office)
+    "evening" -> stringResource(R.string.wardrobe_occasion_evening)
+    else -> stringResource(R.string.wardrobe_occasion_casual)
 }

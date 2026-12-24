@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="styloai_secure_auth_prefs.xml" />
+    <exclude domain="sharedpref" path="__androidx_security_crypto_encrypted_prefs__.xml" />
+    <exclude domain="database" path="styloai_wardrobe.db" />
+    <exclude domain="database" path="styloai_wardrobe.db-shm" />
+    <exclude domain="database" path="styloai_wardrobe.db-wal" />
+    <exclude domain="file" path="." />
+</full-backup-content>

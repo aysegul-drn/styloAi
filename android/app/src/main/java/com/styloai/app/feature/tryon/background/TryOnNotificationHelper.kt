@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.styloai.app.MainActivity
+import com.styloai.app.R
 import com.styloai.app.feature.tryon.data.TryOnStates
 
 object TryOnNotificationHelper {
@@ -19,17 +20,14 @@ object TryOnNotificationHelper {
     const val EXTRA_TRYON_JOB_ID = "extra_tryon_job_id"
     const val EXTRA_TRYON_PRODUCT_ID = "extra_tryon_product_id"
 
-    private const val CHANNEL_NAME = "Sanal Kabin Bildirimleri"
-    private const val CHANNEL_DESCRIPTION = "Sanal giydirme sonucu hazır olduğunda bildirim gönderir."
-
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                CHANNEL_NAME,
+                context.getString(R.string.tryon_notif_channel_name),
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = CHANNEL_DESCRIPTION
+                description = context.getString(R.string.tryon_notif_channel_desc)
             }
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
@@ -69,10 +67,10 @@ object TryOnNotificationHelper {
         )
 
         val (title, text) = when (status) {
-            TryOnStates.DONE -> "Sanal kabin görünümün hazır!" to
-                "Önce/Sonra karşılaştırmasını incelemek için dokunun."
-            TryOnStates.FAILED -> "Sanal kabin tamamlanamadı" to
-                "Günlük hakkınız otomatik olarak iade edildi."
+            TryOnStates.DONE -> context.getString(R.string.tryon_notif_done_title) to
+                context.getString(R.string.tryon_notif_done_body)
+            TryOnStates.FAILED -> context.getString(R.string.tryon_notif_failed_title) to
+                context.getString(R.string.tryon_notif_failed_body)
             else -> return
         }
 

@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.StyloAI" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.StyloAI" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FAF9F6</item>
+    </style>
+
+    <style name="Theme.StyloAI.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FAF9F6</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.StyloAI</item>
+    </style>
 </resources>

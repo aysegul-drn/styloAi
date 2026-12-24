@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,17 +33,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.styloai.app.R
 import com.styloai.app.feature.outfits.data.OutfitMarketplaceLinkDto
 import com.styloai.app.feature.outfits.data.OutfitSuggestionCardDto
-import com.styloai.app.ui.theme.EarthBrown
-import com.styloai.app.ui.theme.EarthBrownContainer
-import com.styloai.app.ui.theme.ForestGreen
-import com.styloai.app.ui.theme.OnEarthBrownContainer
-import com.styloai.app.ui.theme.PureWhiteSurface
-import com.styloai.app.ui.theme.SoftSurfaceVariant
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.StyloLoadingSkeleton
+import com.styloai.app.ui.components.minTouchTarget
+import com.styloai.app.ui.theme.StyloThemeTokens
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,49 +69,42 @@ fun OutfitCarouselSection(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = "Kombin Önerileri",
+            text = stringResource(R.string.outfit_section_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             OutfitOccasionOption.entries.forEach { option ->
                 FilterChip(
                     selected = state.selectedOccasion == option,
                     onClick = { onSelectOccasion(option) },
-                    label = { Text(option.labelTr) },
+                    label = { Text(stringResource(option.labelRes)) },
+                    modifier = Modifier.minTouchTarget(),
                 )
             }
         }
 
         when {
             state.isLoading -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Renk uyumlu kombin parçaları hazırlanıyor...",
+                        text = stringResource(R.string.outfit_loading_message),
                         style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    StyloLoadingSkeleton(rowCount = 2)
                 }
             }
             state.errorMessage != null -> {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = EarthBrownContainer,
-                ) {
-                    Text(
-                        text = state.errorMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = OnEarthBrownContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
+                StyloErrorCard(
+                    message = state.errorMessage,
+                    requestId = state.errorRequestId,
+                    onRetry = { onLoadForProduct(productHash) },
+                )
             }
             state.response != null -> {
                 LazyRow(
@@ -137,14 +131,29 @@ private fun OutfitSuggestionItemCard(
     card: OutfitSuggestionCardDto,
     onOpenLink: (OutfitMarketplaceLinkDto) -> Unit,
 ) {
+    val extended = StyloThemeTokens.extendedColors
     val primaryColor = parseHexColor(card.primaryHex)
     val primaryLink = card.marketplaceLinks.firstOrNull()
+    val swatchCd = stringResource(
+        R.string.cd_outfit_color_swatch,
+        card.categoryLabelTr,
+        card.harmonyLabelTr,
+    )
+    val cardSummaryCd = stringResource(
+        R.string.cd_outfit_card_summary,
+        card.categoryLabelTr,
+        card.harmonyLabelTr,
+        card.searchQueryTr,
+        card.priceDisplay,
+    )
 
     Card(
-        modifier = Modifier.width(272.dp),
+        modifier = Modifier
+            .width(276.dp)
+            .semantics { contentDescription = cardSummaryCd },
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-        border = BorderStroke(1.dp, SoftSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, extended.cardBorder),
     ) {
         Column(
             modifier = Modifier
@@ -161,16 +170,17 @@ private fun OutfitSuggestionItemCard(
                     text = card.categoryLabelTr,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
                 if (card.isAffiliate) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = EarthBrownContainer,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Text(
-                            text = "İş birliği",
+                            text = stringResource(R.string.outfit_affiliate_badge),
                             style = MaterialTheme.typography.labelSmall,
-                            color = OnEarthBrownContainer,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
@@ -186,14 +196,15 @@ private fun OutfitSuggestionItemCard(
                         .size(14.dp)
                         .clip(CircleShape)
                         .background(primaryColor)
-                        .border(1.dp, Color.Black.copy(alpha = 0.15f), CircleShape),
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .semantics { contentDescription = swatchCd },
                 )
                 Text(
                     text = card.harmonyLabelTr,
                     style = MaterialTheme.typography.labelMedium,
-                    color = ForestGreen,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -217,7 +228,7 @@ private fun OutfitSuggestionItemCard(
             Text(
                 text = card.priceDisplay,
                 style = MaterialTheme.typography.labelSmall,
-                color = EarthBrown,
+                color = MaterialTheme.colorScheme.secondary,
                 fontWeight = FontWeight.Medium,
             )
 
@@ -234,11 +245,15 @@ private fun OutfitSuggestionItemCard(
             if (primaryLink != null) {
                 OutlinedButton(
                     onClick = { onOpenLink(primaryLink) },
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = ForestGreen),
-                    border = BorderStroke(1.dp, ForestGreen),
-                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minTouchTarget(),
                 ) {
-                    Text("Mağazada İncele ↗ (${primaryLink.storeName})")
+                    Text(stringResource(R.string.outfit_btn_view_in_store, primaryLink.storeName))
                 }
             }
         }

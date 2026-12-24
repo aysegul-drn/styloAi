@@ -2,6 +2,9 @@ package com.styloai.app.feature.wardrobe.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.wardrobe.data.WardrobeCompareResponseDto
 import com.styloai.app.feature.wardrobe.data.WardrobeGateway
@@ -20,6 +23,7 @@ data class CompareUiState(
     val comparison: WardrobeCompareResponseDto? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
 ) {
     val leftId: String?
         get() = selectedIds.getOrNull(0)
@@ -34,7 +38,10 @@ data class CompareUiState(
 @HiltViewModel
 class CompareViewModel @Inject constructor(
     private val wardrobeGateway: WardrobeGateway,
+    private val strings: StringResolver,
 ) : ViewModel() {
+
+    constructor(wardrobeGateway: WardrobeGateway) : this(wardrobeGateway, JvmStringsXmlResolver)
 
     private val _uiState = MutableStateFlow(CompareUiState())
     val uiState: StateFlow<CompareUiState> = _uiState.asStateFlow()
@@ -63,7 +70,8 @@ class CompareViewModel @Inject constructor(
                 it.copy(
                     selectedIds = listOf(cleanLeft),
                     comparison = null,
-                    errorMessage = "Yan yana kıyaslama için iki farklı gardırop ürünü seçmelisiniz.",
+                    errorMessage = strings.get(R.string.compare_err_select_two_distinct),
+                    errorRequestId = null,
                 )
             }
             return
@@ -77,7 +85,11 @@ class CompareViewModel @Inject constructor(
             return
         }
         _uiState.update {
-            it.copy(selectedIds = listOf(cleanLeft, cleanRight), errorMessage = null)
+            it.copy(
+                selectedIds = listOf(cleanLeft, cleanRight),
+                errorMessage = null,
+                errorRequestId = null,
+            )
         }
         compareSelected()
     }
@@ -99,6 +111,7 @@ class CompareViewModel @Inject constructor(
                 selectedIds = next,
                 comparison = if (shouldLoad) current.comparison else null,
                 errorMessage = null,
+                errorRequestId = null,
             )
         }
         if (shouldLoad) {
@@ -119,7 +132,8 @@ class CompareViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     comparison = null,
-                    errorMessage = "Yan yana kıyaslama için iki farklı gardırop ürünü seçmelisiniz.",
+                    errorMessage = strings.get(R.string.compare_err_select_two_distinct),
+                    errorRequestId = null,
                 )
             }
             return
@@ -128,13 +142,14 @@ class CompareViewModel @Inject constructor(
         val leftId = ids[0]
         val rightId = ids[1]
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
             when (val result = wardrobeGateway.compareWardrobeItems(leftId, rightId)) {
                 is ApiResult.Success -> _uiState.update {
                     it.copy(
                         isLoading = false,
                         comparison = result.data,
                         errorMessage = null,
+                        errorRequestId = null,
                     )
                 }
                 is ApiResult.Failure -> _uiState.update {
@@ -142,6 +157,7 @@ class CompareViewModel @Inject constructor(
                         isLoading = false,
                         comparison = null,
                         errorMessage = result.error.message,
+                        errorRequestId = result.error.requestId,
                     )
                 }
             }

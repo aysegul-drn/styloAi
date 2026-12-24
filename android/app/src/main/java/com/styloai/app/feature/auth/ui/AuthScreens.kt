@@ -1,14 +1,19 @@
 package com.styloai.app.feature.auth.ui
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -29,10 +34,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.styloai.app.R
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.minTouchTarget
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(
     state: LoginUiState,
@@ -53,16 +64,20 @@ fun LoginScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(text = "StyloAI Giriş", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = stringResource(R.string.auth_login_title),
+                style = MaterialTheme.typography.headlineMedium,
+            )
             Spacer(modifier = Modifier.height(16.dp))
 
             OutlinedTextField(
                 value = state.email,
                 onValueChange = onEmailChange,
-                label = { Text("E-posta") },
+                label = { Text(stringResource(R.string.auth_label_email)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -72,50 +87,72 @@ fun LoginScreen(
             OutlinedTextField(
                 value = state.password,
                 onValueChange = onPasswordChange,
-                label = { Text("Şifre") },
+                label = { Text(stringResource(R.string.auth_label_password)) },
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             state.errorMessage?.let { msg ->
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(text = msg, color = MaterialTheme.colorScheme.error)
+                Spacer(modifier = Modifier.height(10.dp))
+                StyloErrorCard(
+                    message = msg,
+                    requestId = state.errorRequestId,
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onLoginClick,
                 enabled = !state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
                 if (state.isLoading) {
-                    CircularProgressIndicator()
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
                 } else {
-                    Text("Giriş Yap")
+                    Text(stringResource(R.string.auth_btn_login))
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = onNavigateToForgotPassword) {
-                    Text("Şifremi Unuttum")
+                TextButton(
+                    onClick = onNavigateToForgotPassword,
+                    modifier = Modifier.minTouchTarget(),
+                ) {
+                    Text(stringResource(R.string.auth_btn_forgot_password))
                 }
-                TextButton(onClick = onNavigateToOtp) {
-                    Text("OTP Doğrula")
+                TextButton(
+                    onClick = onNavigateToOtp,
+                    modifier = Modifier.minTouchTarget(),
+                ) {
+                    Text(stringResource(R.string.auth_btn_verify_otp))
                 }
             }
             OutlinedButton(
                 onClick = onNavigateToRegister,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
-                Text("Hesap Oluştur")
+                Text(stringResource(R.string.auth_btn_create_account))
             }
         }
     }
 }
+
+private data class LegalDocSpec(
+    @StringRes val titleRes: Int,
+    @StringRes val bodyRes: Int,
+)
 
 @Composable
 fun RegisterScreen(
@@ -125,29 +162,23 @@ fun RegisterScreen(
     onNavigateBackToLogin: () -> Unit,
     onRegisteredNavigateOtp: () -> Unit,
 ) {
-    var activeLegalDocTitle by remember { mutableStateOf<String?>(null) }
-    var activeLegalDocBody by remember { mutableStateOf<String?>(null) }
+    var activeLegalDoc by remember { mutableStateOf<LegalDocSpec?>(null) }
 
     LaunchedEffect(state.registeredSuccess) {
         if (state.registeredSuccess) onRegisteredNavigateOtp()
     }
 
-    if (activeLegalDocTitle != null && activeLegalDocBody != null) {
+    activeLegalDoc?.let { spec ->
         AlertDialog(
-            onDismissRequest = {
-                activeLegalDocTitle = null
-                activeLegalDocBody = null
-            },
-            title = { Text(activeLegalDocTitle.orEmpty()) },
-            text = { Text(activeLegalDocBody.orEmpty()) },
+            onDismissRequest = { activeLegalDoc = null },
+            title = { Text(stringResource(spec.titleRes)) },
+            text = { Text(stringResource(spec.bodyRes)) },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        activeLegalDocTitle = null
-                        activeLegalDocBody = null
-                    },
+                    onClick = { activeLegalDoc = null },
+                    modifier = Modifier.minTouchTarget(),
                 ) {
-                    Text("Kapat")
+                    Text(stringResource(R.string.action_close))
                 }
             },
         )
@@ -161,13 +192,16 @@ fun RegisterScreen(
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text(text = "Kayıt ve KVKK Rızaları", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = stringResource(R.string.auth_register_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
             Spacer(modifier = Modifier.height(12.dp))
 
             OutlinedTextField(
                 value = state.firstName,
                 onValueChange = { v -> onStateChange { it.copy(firstName = v) } },
-                label = { Text("Ad") },
+                label = { Text(stringResource(R.string.auth_label_first_name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -176,7 +210,7 @@ fun RegisterScreen(
             OutlinedTextField(
                 value = state.lastName,
                 onValueChange = { v -> onStateChange { it.copy(lastName = v) } },
-                label = { Text("Soyad") },
+                label = { Text(stringResource(R.string.auth_label_last_name)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -185,7 +219,7 @@ fun RegisterScreen(
             OutlinedTextField(
                 value = state.email,
                 onValueChange = { v -> onStateChange { it.copy(email = v) } },
-                label = { Text("E-posta") },
+                label = { Text(stringResource(R.string.auth_label_email)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -195,7 +229,7 @@ fun RegisterScreen(
             OutlinedTextField(
                 value = state.phone,
                 onValueChange = { v -> onStateChange { it.copy(phone = v) } },
-                label = { Text("Telefon (+905...)") },
+                label = { Text(stringResource(R.string.auth_label_phone)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -205,7 +239,7 @@ fun RegisterScreen(
             OutlinedTextField(
                 value = state.birthYear,
                 onValueChange = { v -> onStateChange { it.copy(birthYear = v) } },
-                label = { Text("Doğum Yılı (İsteğe Bağlı)") },
+                label = { Text(stringResource(R.string.auth_label_birth_year_optional)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -215,7 +249,7 @@ fun RegisterScreen(
             OutlinedTextField(
                 value = state.password,
                 onValueChange = { v -> onStateChange { it.copy(password = v) } },
-                label = { Text("Şifre (en az 8 karakter, büyük/küçük/rakam/sembol)") },
+                label = { Text(stringResource(R.string.auth_label_password_rules)) },
                 visualTransformation = PasswordVisualTransformation(),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -224,71 +258,84 @@ fun RegisterScreen(
 
             ConsentCheckboxRow(
                 checked = state.isAdultConfirmed,
-                label = "18 yaşından büyüğüm (Zorunlu)",
+                label = stringResource(R.string.auth_consent_adult_required),
                 onCheckedChange = { v -> onStateChange { it.copy(isAdultConfirmed = v) } },
             )
 
             ConsentCheckboxRow(
                 checked = state.kvkkAydinlatmaAccepted,
-                label = "KVKK Aydınlatma Metni'ni okudum ve anladım (Zorunlu, v1.0)",
+                label = stringResource(R.string.auth_consent_kvkk_required),
                 onCheckedChange = { v -> onStateChange { it.copy(kvkkAydinlatmaAccepted = v) } },
                 onReadMoreClick = {
-                    activeLegalDocTitle = "KVKK Aydınlatma Metni (v1.0)"
-                    activeLegalDocBody =
-                        "6698 sayılı KVKK kapsamında kimlik, iletişim ve beden ölçüsü verileriniz " +
-                        "yalnızca stil danışmanlığı hizmetinin sunulması amacıyla şifreli olarak işlenir."
+                    activeLegalDoc = LegalDocSpec(
+                        titleRes = R.string.auth_legal_kvkk_title,
+                        bodyRes = R.string.auth_legal_kvkk_body,
+                    )
                 },
             )
 
             ConsentCheckboxRow(
                 checked = state.photoExplicitConsent,
-                label = "Tam boy fotoğrafımın sanal kabin için işlenmesine açık rıza veriyorum (İsteğe Bağlı)",
+                label = stringResource(R.string.auth_consent_photo_optional),
                 onCheckedChange = { v -> onStateChange { it.copy(photoExplicitConsent = v) } },
                 onReadMoreClick = {
-                    activeLegalDocTitle = "Fotoğraf İşleme Açık Rıza Metni (v1.0)"
-                    activeLegalDocBody =
-                        "Yüklediğiniz fotoğraflar yalnızca private depolamada tutulur ve istediğiniz an " +
-                        "Ayarlar > Verilerimi Sil veya Rıza Yönetimi ekranından geri alınabilir."
+                    activeLegalDoc = LegalDocSpec(
+                        titleRes = R.string.auth_legal_photo_title,
+                        bodyRes = R.string.auth_legal_photo_body,
+                    )
                 },
             )
 
             ConsentCheckboxRow(
                 checked = state.crossBorderAiConsent,
-                label = "Yapay zeka analizi için yurt dışı sunucu aktarımına açık rıza veriyorum (İsteğe Bağlı)",
+                label = stringResource(R.string.auth_consent_cross_border_optional),
                 onCheckedChange = { v -> onStateChange { it.copy(crossBorderAiConsent = v) } },
                 onReadMoreClick = {
-                    activeLegalDocTitle = "Yurt Dışı AI Aktarım Açık Rızası (v1.0)"
-                    activeLegalDocBody =
-                        "Sanal giydirme ve görsel analiz modelleri yurt dışı bulut altyapısında çalışabilir. " +
-                        "Bu rızayı dilediğiniz zaman Ayarlar ekranından geri çekebilirsiniz."
+                    activeLegalDoc = LegalDocSpec(
+                        titleRes = R.string.auth_legal_cross_border_title,
+                        bodyRes = R.string.auth_legal_cross_border_body,
+                    )
                 },
             )
 
             ConsentCheckboxRow(
                 checked = state.marketingConsent,
-                label = "Kampanya ve stil önerisi bildirimleri almak istiyorum (İsteğe Bağlı)",
+                label = stringResource(R.string.auth_consent_marketing_optional),
                 onCheckedChange = { v -> onStateChange { it.copy(marketingConsent = v) } },
             )
 
             state.errorMessage?.let { msg ->
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(text = msg, color = MaterialTheme.colorScheme.error)
+                StyloErrorCard(
+                    message = msg,
+                    requestId = state.errorRequestId,
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onRegisterClick,
                 enabled = !state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
-                Text(if (state.isLoading) "Kaydediliyor..." else "Kayıt Ol")
+                Text(
+                    if (state.isLoading) {
+                        stringResource(R.string.action_saving)
+                    } else {
+                        stringResource(R.string.auth_btn_register)
+                    },
+                )
             }
 
             TextButton(
                 onClick = onNavigateBackToLogin,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
-                Text("Zaten hesabım var, giriş yap")
+                Text(stringResource(R.string.auth_btn_already_have_account))
             }
         }
     }
@@ -301,19 +348,36 @@ private fun ConsentCheckboxRow(
     onCheckedChange: (Boolean) -> Unit,
     onReadMoreClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(checked = checked, onCheckedChange = onCheckedChange)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium)
-            if (onReadMoreClick != null) {
-                TextButton(onClick = onReadMoreClick) {
-                    Text("Metni Oku")
-                }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .minTouchTarget()
+                .toggleable(
+                    value = checked,
+                    role = Role.Checkbox,
+                    onValueChange = onCheckedChange,
+                )
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = checked, onCheckedChange = null)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 10.dp),
+            )
+        }
+        if (onReadMoreClick != null) {
+            TextButton(
+                onClick = onReadMoreClick,
+                modifier = Modifier
+                    .padding(start = 34.dp)
+                    .minTouchTarget(),
+            ) {
+                Text(stringResource(R.string.auth_btn_read_legal_text))
             }
         }
     }
@@ -337,16 +401,20 @@ fun OtpScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(text = "OTP Doğrulama", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = stringResource(R.string.auth_otp_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
             Spacer(modifier = Modifier.height(12.dp))
 
             OutlinedTextField(
                 value = state.target,
                 onValueChange = onTargetChange,
-                label = { Text("Telefon veya E-posta") },
+                label = { Text(stringResource(R.string.auth_label_phone_or_email)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -355,16 +423,18 @@ fun OtpScreen(
             OutlinedButton(
                 onClick = onSendOtpClick,
                 enabled = !state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
-                Text("6 Haneli Kod Gönder")
+                Text(stringResource(R.string.auth_btn_send_6digit_code))
             }
 
             Spacer(modifier = Modifier.height(12.dp))
             OutlinedTextField(
                 value = state.code,
                 onValueChange = { if (it.length <= 6) onCodeChange(it) },
-                label = { Text("6 Haneli Doğrulama Kodu") },
+                label = { Text(stringResource(R.string.auth_label_6digit_verification_code)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -376,19 +446,29 @@ fun OtpScreen(
             }
             state.errorMessage?.let { msg ->
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(text = msg, color = MaterialTheme.colorScheme.error)
+                StyloErrorCard(
+                    message = msg,
+                    requestId = state.errorRequestId,
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = onVerifyOtpClick,
                 enabled = !state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
-                Text("Kodu Doğrula")
+                Text(stringResource(R.string.auth_btn_verify_code))
             }
-            TextButton(onClick = onSkipOrFinish, modifier = Modifier.fillMaxWidth()) {
-                Text("Devam Et")
+            TextButton(
+                onClick = onSkipOrFinish,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
+            ) {
+                Text(stringResource(R.string.action_continue))
             }
         }
     }
@@ -413,16 +493,20 @@ fun ForgotPasswordScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,
         ) {
-            Text(text = "Şifremi Unuttum", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = stringResource(R.string.auth_forgot_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
             Spacer(modifier = Modifier.height(12.dp))
 
             OutlinedTextField(
                 value = state.email,
                 onValueChange = onEmailChange,
-                label = { Text("Kayıtlı E-posta") },
+                label = { Text(stringResource(R.string.auth_label_registered_email)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -432,9 +516,11 @@ fun ForgotPasswordScreen(
             OutlinedButton(
                 onClick = onRequestCodeClick,
                 enabled = !state.isLoading,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
-                Text("Sıfırlama Kodu Gönder")
+                Text(stringResource(R.string.auth_btn_send_reset_code))
             }
 
             if (state.codeSent) {
@@ -442,7 +528,7 @@ fun ForgotPasswordScreen(
                 OutlinedTextField(
                     value = state.code,
                     onValueChange = { if (it.length <= 6) onCodeChange(it) },
-                    label = { Text("6 Haneli Kod") },
+                    label = { Text(stringResource(R.string.auth_label_6digit_code)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -451,7 +537,7 @@ fun ForgotPasswordScreen(
                 OutlinedTextField(
                     value = state.newPassword,
                     onValueChange = onNewPasswordChange,
-                    label = { Text("Yeni Şifre") },
+                    label = { Text(stringResource(R.string.auth_label_new_password)) },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -460,9 +546,11 @@ fun ForgotPasswordScreen(
                 Button(
                     onClick = onConfirmResetClick,
                     enabled = !state.isLoading,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minTouchTarget(),
                 ) {
-                    Text("Şifremi Güncelle")
+                    Text(stringResource(R.string.auth_btn_update_password))
                 }
             }
 
@@ -472,11 +560,19 @@ fun ForgotPasswordScreen(
             }
             state.errorMessage?.let { msg ->
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(text = msg, color = MaterialTheme.colorScheme.error)
+                StyloErrorCard(
+                    message = msg,
+                    requestId = state.errorRequestId,
+                )
             }
 
-            TextButton(onClick = onBackToLogin, modifier = Modifier.fillMaxWidth()) {
-                Text("Giriş ekranına dön")
+            TextButton(
+                onClick = onBackToLogin,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
+            ) {
+                Text(stringResource(R.string.auth_btn_back_to_login))
             }
         }
     }

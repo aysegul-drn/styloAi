@@ -1,6 +1,9 @@
 package com.styloai.app.core.network
 
 import com.squareup.moshi.Moshi
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -10,7 +13,10 @@ import retrofit2.HttpException
 @Singleton
 class RetrofitErrorMapper @Inject constructor(
     private val moshi: Moshi,
+    private val strings: StringResolver,
 ) {
+    constructor(moshi: Moshi) : this(moshi, JvmStringsXmlResolver)
+
     private val envelopeAdapter by lazy {
         moshi.adapter(ErrorEnvelopeDto::class.java)
     }
@@ -22,11 +28,11 @@ class RetrofitErrorMapper @Inject constructor(
             is HttpException -> mapHttpException(throwable)
             is IOException -> ApiError(
                 code = "NETWORK_ERROR",
-                message = "İnternet bağlantısı kurulamadı. Lütfen bağlantınızı kontrol edin.",
+                message = strings.get(R.string.err_network_offline),
             )
             else -> ApiError(
                 code = "UNKNOWN_ERROR",
-                message = "Beklenmeyen bir hata oluştu.",
+                message = strings.get(R.string.err_unknown),
             )
         }
     }
@@ -60,14 +66,14 @@ class RetrofitErrorMapper @Inject constructor(
     }
 
     private fun defaultHttpFallback(statusCode: Int): Pair<String, String> = when (statusCode) {
-        400 -> "BAD_REQUEST" to "Geçersiz istek gönderildi."
-        401 -> "UNAUTHORIZED" to "Oturum doğrulaması başarısız veya süresi dolmuş."
-        403 -> "FORBIDDEN" to "Bu işlem için yetkiniz bulunmuyor."
-        404 -> "NOT_FOUND" to "İstenen kaynak bulunamadı."
-        422 -> "VALIDATION_ERROR" to "Geçersiz istek verisi gönderildi."
-        429 -> "RATE_LIMITED" to "Çok fazla istek gönderildi, lütfen biraz sonra tekrar deneyin."
-        in 500..599 -> "INTERNAL_ERROR" to "Sunucuda beklenmeyen bir hata oluştu."
-        else -> "HTTP_ERROR" to "İstek işlenirken bir hata oluştu."
+        400 -> "BAD_REQUEST" to strings.get(R.string.err_http_400)
+        401 -> "UNAUTHORIZED" to strings.get(R.string.err_http_401)
+        403 -> "FORBIDDEN" to strings.get(R.string.err_http_403)
+        404 -> "NOT_FOUND" to strings.get(R.string.err_http_404)
+        422 -> "VALIDATION_ERROR" to strings.get(R.string.err_http_422)
+        429 -> "RATE_LIMITED" to strings.get(R.string.err_http_429)
+        in 500..599 -> "INTERNAL_ERROR" to strings.get(R.string.err_http_5xx)
+        else -> "HTTP_ERROR" to strings.get(R.string.err_http_generic)
     }
 
     companion object {

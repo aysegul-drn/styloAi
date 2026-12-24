@@ -2,6 +2,9 @@ package com.styloai.app.feature.wardrobe.data
 
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.core.network.ExecuteApiCallUseCase
 import com.styloai.app.feature.fit.data.FitWarningItemDto
@@ -95,7 +98,15 @@ class WardrobeRepository @Inject constructor(
     private val dao: WardrobeDao,
     private val executeApiCall: ExecuteApiCallUseCase,
     moshi: Moshi,
+    private val strings: StringResolver,
 ) : WardrobeGateway {
+
+    constructor(
+        api: WardrobeApiService,
+        dao: WardrobeDao,
+        executeApiCall: ExecuteApiCallUseCase,
+        moshi: Moshi,
+    ) : this(api, dao, executeApiCall, moshi, JvmStringsXmlResolver)
 
     private val warningsAdapter = moshi.adapter<List<FitWarningItemDto>>(
         Types.newParameterizedType(List::class.java, FitWarningItemDto::class.java),
@@ -300,13 +311,13 @@ class WardrobeRepository @Inject constructor(
                 }
             }
         } else {
-            parts += "Kumaş bilgisi belirtilmemiş"
+            parts += strings.get(R.string.wardrobe_fabric_unspecified)
         }
         stretch?.let {
             val stretchTr = when (it) {
-                "none" -> "Esnemez"
-                "low" -> "Hafif Esnek"
-                "high" -> "Yüksek Esnek"
+                "none" -> strings.get(R.string.wardrobe_stretch_none)
+                "low" -> strings.get(R.string.wardrobe_stretch_low)
+                "high" -> strings.get(R.string.wardrobe_stretch_high)
                 else -> it
             }
             parts += stretchTr
@@ -455,12 +466,12 @@ class WardrobeRepository @Inject constructor(
         val leftSide = localItemToCompareSide(left)
         val rightSide = localItemToCompareSide(right)
         val regionLabels = mapOf(
-            "chest" to "Göğüs",
-            "waist" to "Bel",
-            "hip" to "Kalça",
-            "shoulder" to "Omuz",
-            "inseam" to "İç Bacak",
-            "length" to "Boy",
+            "chest" to strings.get(R.string.fit_region_chest),
+            "waist" to strings.get(R.string.fit_region_waist),
+            "hip" to strings.get(R.string.profile_point_hip),
+            "shoulder" to strings.get(R.string.fit_region_shoulder),
+            "inseam" to strings.get(R.string.profile_point_inseam),
+            "length" to strings.get(R.string.fit_region_length),
         )
         val allRegions = (left.regionFit.keys + right.regionFit.keys).distinct()
         val diffs = allRegions.map { region ->
@@ -483,13 +494,13 @@ class WardrobeRepository @Inject constructor(
         }
         val summary = when {
             scoreDelta != null && scoreDelta > 0 ->
-                "${left.title.take(40)} uyum skorunda +$scoreDelta puan önde (çevrimdışı önbellek)."
+                strings.get(R.string.wardrobe_offline_cmp_ahead, left.title.take(40), scoreDelta)
             scoreDelta != null && scoreDelta < 0 ->
-                "${right.title.take(40)} uyum skorunda +${-scoreDelta} puan önde (çevrimdışı önbellek)."
+                strings.get(R.string.wardrobe_offline_cmp_ahead, right.title.take(40), -scoreDelta)
             scoreDelta == 0 ->
-                "Her iki ürün de eşit uyum skoruna sahip (çevrimdışı önbellek)."
+                strings.get(R.string.wardrobe_offline_cmp_tie)
             else ->
-                "Çevrimdışı önbellekten ürün ve kumaş özetleri karşılaştırıldı."
+                strings.get(R.string.wardrobe_offline_cmp_fallback)
         }
         return WardrobeCompareResponseDto(
             left = leftSide,
@@ -524,7 +535,9 @@ class WardrobeRepository @Inject constructor(
             alternativeSize = item.alternativeSize,
             isEstimatedChart = item.isEstimatedChart,
             regionFit = item.regionFit,
-            fabricSummaryTr = item.fabricSummaryTr.ifBlank { "Kumaş bilgisi belirtilmemiş" },
+            fabricSummaryTr = item.fabricSummaryTr.ifBlank {
+                strings.get(R.string.wardrobe_fabric_unspecified)
+            },
             warnings = item.warnings,
             tryOnJobId = item.latestTryOnJobId,
             tryOnPresignedUrl = null,

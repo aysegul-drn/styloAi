@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,22 +30,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.styloai.app.R
+import com.styloai.app.core.image.StyloImageCacheKeys
+import com.styloai.app.core.localization.StyloFormatters
 import com.styloai.app.feature.wardrobe.data.RegionalCompareDiffDto
 import com.styloai.app.feature.wardrobe.data.WardrobeCompareResponseDto
 import com.styloai.app.feature.wardrobe.data.WardrobeCompareSideDto
-import com.styloai.app.ui.theme.EarthBrown
-import com.styloai.app.ui.theme.EarthBrownContainer
-import com.styloai.app.ui.theme.ForestGreen
-import com.styloai.app.ui.theme.ForestGreenContainer
-import com.styloai.app.ui.theme.OnEarthBrownContainer
-import com.styloai.app.ui.theme.OnForestGreenContainer
-import com.styloai.app.ui.theme.PureWhiteSurface
-import com.styloai.app.ui.theme.SoftSurfaceVariant
-import java.util.Locale
+import com.styloai.app.ui.components.StyloEmptyState
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.StyloLoadingSkeleton
+import com.styloai.app.ui.components.minTouchTarget
+import com.styloai.app.ui.security.SecureScreenEffect
+import com.styloai.app.ui.theme.StyloThemeTokens
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -60,6 +61,12 @@ fun CompareScreen(
     onRetry: () -> Unit,
     onNavigateBack: () -> Unit,
 ) {
+    // Enable FLAG_SECURE whenever VTON biometric images are rendered on comparison cards
+    val hasBiometricPreview = state.comparison?.let { cmp ->
+        !cmp.left.tryOnPresignedUrl.isNullOrBlank() || !cmp.right.tryOnPresignedUrl.isNullOrBlank()
+    } == true
+    SecureScreenEffect(enabled = hasBiometricPreview)
+
     LaunchedEffect(initialLeftId, initialRightId) {
         onInitializePair(initialLeftId, initialRightId)
     }
@@ -73,35 +80,45 @@ fun CompareScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "Yan Yana Kıyaslama",
+                    text = stringResource(R.string.compare_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.canCompare) {
-                        OutlinedButton(onClick = onSwapSides) {
-                            Text("Yer Değiştir")
+                        OutlinedButton(
+                            onClick = onSwapSides,
+                            modifier = Modifier.minTouchTarget(),
+                        ) {
+                            Text(stringResource(R.string.compare_btn_swap))
                         }
                     }
-                    OutlinedButton(onClick = onNavigateBack) {
-                        Text("Geri")
+                    OutlinedButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.minTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.action_back))
                     }
                 }
             }
 
             if (state.availableItems.size >= 2) {
                 Text(
-                    text = "Kıyaslanacak 2 gardırop ürününü seçin:",
+                    text = stringResource(R.string.compare_pick_two_prompt),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                     state.availableItems.forEach { item ->
                         val selectedIndex = state.selectedIds.indexOf(item.id)
                         val prefix = when (selectedIndex) {
@@ -112,6 +129,7 @@ fun CompareScreen(
                         FilterChip(
                             selected = selectedIndex >= 0,
                             onClick = { onToggleCandidate(item.id) },
+                            modifier = Modifier.minTouchTarget(),
                             label = {
                                 Text(
                                     text = "$prefix${item.title.take(22)}",
@@ -122,40 +140,29 @@ fun CompareScreen(
                         )
                     }
                 }
+            } else if (!state.isLoading && state.comparison == null) {
+                StyloEmptyState(
+                    title = stringResource(R.string.compare_empty_title),
+                    description = stringResource(R.string.compare_empty_body),
+                    primaryActionLabel = stringResource(R.string.action_back),
+                    onPrimaryAction = onNavigateBack,
+                )
             }
 
             if (state.isLoading) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 28.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = ForestGreen)
-                }
+                StyloLoadingSkeleton(
+                    rowCount = 4,
+                    blockHeight = 28.dp,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
             }
 
             state.errorMessage?.let { msg ->
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = msg,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        if (state.canCompare) {
-                            OutlinedButton(onClick = onRetry) {
-                                Text("Tekrar Dene")
-                            }
-                        }
-                    }
-                }
+                StyloErrorCard(
+                    message = msg,
+                    requestId = state.errorRequestId,
+                    onRetry = if (state.canCompare) onRetry else null,
+                )
             }
 
             state.comparison?.let { cmp ->
@@ -169,20 +176,19 @@ fun CompareScreen(
 private fun ComparisonContent(cmp: WardrobeCompareResponseDto) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = ForestGreenContainer,
+        color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
             text = cmp.summaryTr,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
-            color = OnForestGreenContainer,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
             modifier = Modifier.padding(14.dp),
         )
     }
 
-    // Product Header Columns
-    TwoColumnSectionCard(title = "Aday Ürünler") {
+    TwoColumnSectionCard(title = stringResource(R.string.compare_section_candidates)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -192,8 +198,7 @@ private fun ComparisonContent(cmp: WardrobeCompareResponseDto) {
         }
     }
 
-    // 1. Uyum Skoru
-    TwoColumnSectionCard(title = "Uyum Skoru") {
+    TwoColumnSectionCard(title = stringResource(R.string.compare_section_fit_score)) {
         val leftWins = (cmp.scoreDelta ?: 0) > 0
         val rightWins = (cmp.scoreDelta ?: 0) < 0
         Row(
@@ -213,8 +218,7 @@ private fun ComparisonContent(cmp: WardrobeCompareResponseDto) {
         }
     }
 
-    // 2. Önerilen Beden & Bölgesel Ölçü Farkları
-    TwoColumnSectionCard(title = "Önerilen Beden") {
+    TwoColumnSectionCard(title = stringResource(R.string.compare_section_recommended_size)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -226,7 +230,7 @@ private fun ComparisonContent(cmp: WardrobeCompareResponseDto) {
         if (cmp.regionalDeltas.isNotEmpty()) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
             Text(
-                text = "Bölgesel Bolluk / Oturuş Farkları",
+                text = stringResource(R.string.compare_regional_diffs_subtitle),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -236,8 +240,7 @@ private fun ComparisonContent(cmp: WardrobeCompareResponseDto) {
         }
     }
 
-    // 3. Kumaş & Mevsim Uyarıları
-    TwoColumnSectionCard(title = "Kumaş & Mevsim Uyarıları") {
+    TwoColumnSectionCard(title = stringResource(R.string.compare_section_fabric_warnings)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -247,8 +250,7 @@ private fun ComparisonContent(cmp: WardrobeCompareResponseDto) {
         }
     }
 
-    // 4. Sanal Kabin Görünümü
-    TwoColumnSectionCard(title = "Sanal Kabin Görünümü") {
+    TwoColumnSectionCard(title = stringResource(R.string.compare_section_tryon_preview)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -257,7 +259,7 @@ private fun ComparisonContent(cmp: WardrobeCompareResponseDto) {
             TryOnPreviewCell(side = cmp.right, modifier = Modifier.weight(1f))
         }
         Text(
-            text = "Not: Sanal kabin görselleri yapay zekâ tahmini duruştur; kesin ölçü kararı için Uyum Skoru ve Önerilen Beden satırlarını esas alın.",
+            text = stringResource(R.string.compare_tryon_disclaimer),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -271,10 +273,11 @@ private fun TwoColumnSectionCard(
     title: String,
     content: @Composable () -> Unit,
 ) {
+    val extended = StyloThemeTokens.extendedColors
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = PureWhiteSurface),
-        border = BorderStroke(1.dp, SoftSurfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, extended.cardBorder),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -287,7 +290,7 @@ private fun TwoColumnSectionCard(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
-                color = ForestGreen,
+                color = MaterialTheme.colorScheme.primary,
             )
             content()
         }
@@ -318,9 +321,9 @@ private fun ProductHeaderColumn(
             )
         }
         Text(
-            text = "${categoryGroupLabelTr(side.categoryGroup)} · ${seasonLabelTr(side.seasonTag)}",
+            text = "${categoryGroupLabelLocalized(side.categoryGroup)} · ${seasonLabelLocalized(side.seasonTag)}",
             style = MaterialTheme.typography.labelSmall,
-            color = EarthBrown,
+            color = MaterialTheme.colorScheme.secondary,
         )
     }
 }
@@ -331,26 +334,37 @@ private fun ScoreCell(
     isHighlighted: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val container = if (isHighlighted) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    }
+    val contentCol = if (isHighlighted) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = if (isHighlighted) ForestGreenContainer else SoftSurfaceVariant.copy(alpha = 0.5f),
+        color = container,
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = score?.let { "$it / 100" } ?: "Rapor Yok",
+                text = score?.let { stringResource(R.string.compare_score_value, it) }
+                    ?: stringResource(R.string.compare_score_no_report),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (isHighlighted) OnForestGreenContainer else MaterialTheme.colorScheme.onSurface,
+                color = contentCol,
             )
             if (isHighlighted) {
                 Text(
-                    text = "Daha Yüksek Uyum",
+                    text = stringResource(R.string.compare_higher_fit_badge),
                     style = MaterialTheme.typography.labelSmall,
-                    color = ForestGreen,
+                    color = contentCol,
                 )
             }
         }
@@ -367,22 +381,22 @@ private fun SizeCell(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = side.recommendedSize ?: "Hesaplanmadı",
+            text = side.recommendedSize ?: stringResource(R.string.compare_size_not_calculated),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
         )
         side.alternativeSize?.let { alt ->
             Text(
-                text = "Alternatif: $alt",
+                text = stringResource(R.string.compare_size_alt_prefix, alt),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (side.isEstimatedChart) {
             Text(
-                text = "Tahmini TR/EU tablosu",
+                text = stringResource(R.string.compare_estimated_tr_eu_chart),
                 style = MaterialTheme.typography.labelSmall,
-                color = EarthBrown,
+                color = MaterialTheme.colorScheme.secondary,
             )
         }
     }
@@ -398,7 +412,7 @@ private fun RegionalDiffRow(diff: RegionalCompareDiffDto) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = formatDelta(diff.leftDeltaCm, diff.leftLabel),
+            text = formatDeltaLocalized(diff.leftDeltaCm, diff.leftLabel),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1f),
         )
@@ -409,22 +423,22 @@ private fun RegionalDiffRow(diff: RegionalCompareDiffDto) {
             modifier = Modifier.padding(horizontal = 8.dp),
         )
         Text(
-            text = formatDelta(diff.rightDeltaCm, diff.rightLabel),
+            text = formatDeltaLocalized(diff.rightDeltaCm, diff.rightLabel),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.weight(1f),
         )
     }
 }
 
-private fun formatDelta(deltaCm: Double?, label: String?): String {
+@Composable
+private fun formatDeltaLocalized(deltaCm: Double?, label: String?): String {
     if (deltaCm == null) return "-"
-    val sign = if (deltaCm >= 0) "+" else ""
-    val formatted = String.format(Locale.US, "%s%.1f cm", sign, deltaCm)
+    val formatted = StyloFormatters.formatSignedDeltaCm(deltaCm)
     val labelTr = when (label) {
-        "tight" -> "Dar"
-        "ideal" -> "İdeal"
-        "relaxed" -> "Rahat"
-        "loose" -> "Bol"
+        "tight" -> stringResource(R.string.fit_label_tight)
+        "ideal" -> stringResource(R.string.fit_label_ideal)
+        "relaxed" -> stringResource(R.string.fit_label_relaxed)
+        "loose" -> stringResource(R.string.fit_label_loose)
         else -> null
     }
     return if (labelTr != null) "$formatted ($labelTr)" else formatted
@@ -446,27 +460,27 @@ private fun FabricAndWarningsCell(
         )
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = EarthBrownContainer,
+            color = MaterialTheme.colorScheme.secondaryContainer,
         ) {
             Text(
-                text = seasonLabelTr(side.seasonTag),
+                text = seasonLabelLocalized(side.seasonTag),
                 style = MaterialTheme.typography.labelSmall,
-                color = OnEarthBrownContainer,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
         if (side.warnings.isEmpty()) {
             Text(
-                text = "Ek kumaş riski yok",
+                text = stringResource(R.string.compare_no_extra_fabric_risk),
                 style = MaterialTheme.typography.labelSmall,
-                color = ForestGreen,
+                color = MaterialTheme.colorScheme.primary,
             )
         } else {
             side.warnings.forEach { warning ->
                 Text(
                     text = "• ${warning.messageTr}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = EarthBrown,
+                    color = MaterialTheme.colorScheme.secondary,
                 )
             }
         }
@@ -478,11 +492,21 @@ private fun TryOnPreviewCell(
     side: WardrobeCompareSideDto,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val url = side.tryOnPresignedUrl
     if (!url.isNullOrBlank()) {
+        val stableKey = StyloImageCacheKeys.tryOnResultCacheKey(side.tryOnJobId)
+            ?: StyloImageCacheKeys.productCacheKey(side.productHash)
         AsyncImage(
-            model = url,
-            contentDescription = "${side.productSnapshot.title} sanal kabin görünümü",
+            model = StyloImageCacheKeys.buildStableImageRequest(
+                context = context,
+                imageUrl = url,
+                stableKey = stableKey,
+            ),
+            contentDescription = stringResource(
+                R.string.compare_cd_tryon_preview,
+                side.productSnapshot.title,
+            ),
             contentScale = ContentScale.Crop,
             modifier = modifier
                 .height(220.dp)
@@ -492,14 +516,14 @@ private fun TryOnPreviewCell(
         Surface(
             modifier = modifier.height(220.dp),
             shape = RoundedCornerShape(14.dp),
-            color = SoftSurfaceVariant.copy(alpha = 0.55f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.padding(12.dp),
             ) {
                 Text(
-                    text = "Sanal kabin çıktısı bulunmuyor",
+                    text = stringResource(R.string.compare_no_tryon_output),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
