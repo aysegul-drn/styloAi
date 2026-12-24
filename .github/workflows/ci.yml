@@ -48,7 +48,7 @@ jobs:
           pip-audit --desc --strict
 
       - name: Audit Android Gradle dependency tree with Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           scan-type: "fs"
           scan-ref: "android"
@@ -60,7 +60,7 @@ jobs:
         run: docker build -t styloai-backend:ci ./backend
 
       - name: Scan backend Docker image & Dockerfile for CRITICAL/HIGH CVEs
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: "styloai-backend:ci"
           format: "table"
