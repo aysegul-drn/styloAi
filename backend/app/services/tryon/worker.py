@@ -138,9 +138,16 @@ async def execute_tryon_job(
     job_meta_created_at: list[datetime] = []
 
     async def _settle_refund(reason: str) -> None:
-        if not job_meta_user_id:
-            return
         async with session_maker() as session:
+            if not job_meta_user_id:
+                job = (
+                    await session.execute(select(TryOnJob).where(TryOnJob.id == job_id))
+                ).scalar_one_or_none()
+                if job is None:
+                    return
+                job_meta_user_id.append(job.user_id)
+                job_meta_provider_name[0] = job.provider_name
+                job_meta_created_at.append(job.created_at)
             await settle_job_quota_refund(
                 session,
                 quota_service=q_svc,
