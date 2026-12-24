@@ -17,6 +17,8 @@ tags:
   - name: outfits
   - name: wardrobe
   - name: metrics
+  - name: legal
+  - name: compliance
 
 paths:
   /health:
@@ -1067,6 +1069,130 @@ paths:
           description: Deleted
         "404":
           $ref: "#/components/responses/StandardError"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/products/history:
+    get:
+      tags: [products]
+      operationId: listMyProductHistory
+      summary: List products parsed or uploaded by the authenticated user only
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Owner-scoped product parse history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductHistoryResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/legal/documents:
+    get:
+      tags: [legal]
+      operationId: listLegalDocuments
+      summary: List versioned KVKK, explicit consent, privacy policy, and 18+ terms documents
+      responses:
+        "200":
+          description: Versioned legal documents catalog
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalDocumentListResponse"
+
+  /api/v1/legal/documents/{slug}:
+    get:
+      tags: [legal]
+      operationId: getLegalDocument
+      summary: Retrieve full versioned Turkish legal document by slug
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - kvkk_aydinlatma
+              - acik_riza_foto
+              - yurtdisi_aktarim_ai
+              - gizlilik_politikasi
+              - kullanim_kosullari_18plus
+      responses:
+        "200":
+          description: Full legal text and version metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalDocumentDetail"
+        "404":
+          $ref: "#/components/responses/StandardError"
+
+  /account-deletion:
+    get:
+      tags: [compliance]
+      operationId: renderWebAccountDeletionPortal
+      summary: Google Play compliant Web Account and Data Deletion portal for browser users
+      responses:
+        "200":
+          description: Interactive Turkish HTML5 portal for account or biometric/VTON data deletion
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /api/v1/account-deletion/request-code:
+    post:
+      tags: [compliance]
+      operationId: requestWebDeletionCode
+      summary: Request 6-digit verification code via email or SMS for web account/data deletion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountDeletionCodeRequest"
+      responses:
+        "200":
+          description: Enumeration-safe dispatch confirmation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenericMessageResponse"
+        default:
+          $ref: "#/components/responses/StandardError"
+
+  /api/v1/account-deletion/confirm:
+    post:
+      tags: [compliance]
+      operationId: confirmWebAccountOrDataDeletion
+      summary: Execute permanent full-account or biometric/VTON data erasure via Bearer token or OTP code
+      security:
+        - bearerAuth: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountDeletionConfirmRequest"
+      responses:
+        "200":
+          description: Permanent erasure completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountDeletionReceiptResponse"
         default:
           $ref: "#/components/responses/StandardError"
 
@@ -2501,3 +2627,109 @@ components:
           type: object
           additionalProperties:
             type: object
+
+    ProductHistoryResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductSummary"
+
+    LegalDocumentSummary:
+      type: object
+      required: [slug, title_tr, version, effective_date, requires_explicit_consent]
+      properties:
+        slug:
+          type: string
+        title_tr:
+          type: string
+        version:
+          type: string
+          example: v1.0
+        effective_date:
+          type: string
+          example: "2026-12-24"
+        requires_explicit_consent:
+          type: boolean
+
+    LegalDocumentDetail:
+      type: object
+      required: [slug, title_tr, version, effective_date, requires_explicit_consent, content_markdown]
+      properties:
+        slug:
+          type: string
+        title_tr:
+          type: string
+        version:
+          type: string
+        effective_date:
+          type: string
+        requires_explicit_consent:
+          type: boolean
+        content_markdown:
+          type: string
+
+    LegalDocumentListResponse:
+      type: object
+      required: [documents, support_email, data_controller]
+      properties:
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/LegalDocumentSummary"
+        support_email:
+          type: string
+          format: email
+          example: kvkk@styloai.app
+        data_controller:
+          type: string
+
+    AccountDeletionScope:
+      type: string
+      enum: [full_account, biometric_and_tryon_data]
+
+    AccountDeletionCodeRequest:
+      type: object
+      required: [target]
+      properties:
+        target:
+          type: string
+          description: Registered email address or +905... phone number
+
+    AccountDeletionConfirmRequest:
+      type: object
+      required: [scope]
+      properties:
+        scope:
+          $ref: "#/components/schemas/AccountDeletionScope"
+        target:
+          type: string
+          nullable: true
+          description: Required when confirming via 6-digit OTP/email code without Bearer session
+        code:
+          type: string
+          minLength: 6
+          maxLength: 6
+          nullable: true
+
+    AccountDeletionReceiptResponse:
+      type: object
+      required: [status, scope, message_tr, support_email, completed_at, request_id]
+      properties:
+        status:
+          type: string
+          enum: [deleted]
+        scope:
+          $ref: "#/components/schemas/AccountDeletionScope"
+        message_tr:
+          type: string
+        support_email:
+          type: string
+          format: email
+        completed_at:
+          type: string
+          format: date-time
+        request_id:
+          type: string

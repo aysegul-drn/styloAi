@@ -9,13 +9,15 @@ from typing import Any
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import JSONResponse, Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.request_id import REQUEST_ID_HEADER
 
 _password_hasher = PasswordHasher()
 DUMMY_PASSWORD_HASH: str = _password_hasher.hash("DummyAntiEnumeration#2026!")
@@ -90,24 +92,68 @@ def normalize_otp_target(target: str) -> str:
     return normalize_phone(stripped)
 
 
-def _get_fernet() -> Fernet:
-    raw_key = settings.phone_encryption_key.strip()
-    if raw_key:
-        return Fernet(raw_key.encode("utf-8"))
-    if settings.app_env == "production":
-        raise RuntimeError("PHONE_ENCRYPTION_KEY must be configured in production.")
-    derived = base64.urlsafe_b64encode(
-        hashlib.sha256(settings.pii_hmac_secret.encode("utf-8")).digest()
-    )
-    return Fernet(derived)
+def get_phone_multi_fernet(
+    *,
+    primary_key: str | None = None,
+    legacy_keys_csv: str | None = None,
+) -> MultiFernet:
+    """F13-4: Build MultiFernet with active primary key first and legacy keys for decrypt/rotate."""
+    raw_primary = (
+        primary_key if primary_key is not None else settings.phone_encryption_key
+    ).strip()
+    raw_legacy = (
+        legacy_keys_csv
+        if legacy_keys_csv is not None
+        else settings.phone_encryption_legacy_keys
+    ).strip()
+
+    key_strings: list[str] = []
+    if raw_primary:
+        for part in raw_primary.split(","):
+            cleaned = part.strip()
+            if cleaned and cleaned not in key_strings:
+                key_strings.append(cleaned)
+    else:
+        if settings.app_env == "production":
+            raise RuntimeError("PHONE_ENCRYPTION_KEY must be configured in production.")
+        derived = base64.urlsafe_b64encode(
+            hashlib.sha256(settings.pii_hmac_secret.encode("utf-8")).digest()
+        ).decode("ascii")
+        key_strings.append(derived)
+
+    if raw_legacy:
+        for part in raw_legacy.split(","):
+            cleaned = part.strip()
+            if cleaned and cleaned not in key_strings:
+                key_strings.append(cleaned)
+
+    fernets = [Fernet(k.encode("utf-8")) for k in key_strings]
+    return MultiFernet(fernets)
 
 
 def encrypt_phone(normalized_phone: str) -> str:
-    return _get_fernet().encrypt(normalized_phone.encode("utf-8")).decode("utf-8")
+    return get_phone_multi_fernet().encrypt(normalized_phone.encode("utf-8")).decode("utf-8")
 
 
 def decrypt_phone(phone_enc: str) -> str:
-    return _get_fernet().decrypt(phone_enc.encode("utf-8")).decode("utf-8")
+    try:
+        return get_phone_multi_fernet().decrypt(phone_enc.encode("utf-8")).decode("utf-8")
+    except InvalidToken as exc:
+        raise AppError(
+            code="PHONE_DECRYPTION_FAILED",
+            message="Şifreli iletişim verisi doğrulanamadı.",
+            status_code=500,
+        ) from exc
+
+
+def rotate_phone_ciphertext(
+    phone_enc: str,
+    *,
+    multi_fernet: MultiFernet | None = None,
+) -> str:
+    """F13-4: Re-encrypt a legacy Fernet token under the active primary key without logging PII."""
+    mf = multi_fernet or get_phone_multi_fernet()
+    return mf.rotate(phone_enc.encode("utf-8")).decode("utf-8")
 
 
 def hmac_digest(namespace: str, value: str) -> str:
@@ -116,9 +162,35 @@ def hmac_digest(namespace: str, value: str) -> str:
     return hmac.new(secret, msg, hashlib.sha256).hexdigest()
 
 
-def create_access_token(user_id: uuid.UUID) -> tuple[str, int]:
+def get_jwt_keyring() -> dict[str, str]:
+    """F13-4: Active signing key (`jwt_active_kid`) and legacy verification keys."""
+    active_kid = settings.jwt_active_kid.strip() or "k1"
+    keyring: dict[str, str] = {active_kid: settings.jwt_secret_key}
+    raw_prev = settings.jwt_previous_keys.strip()
+    if raw_prev:
+        for item in raw_prev.split(","):
+            entry = item.strip()
+            if not entry or ":" not in entry:
+                continue
+            kid_part, secret_part = entry.split(":", 1)
+            kid_clean = kid_part.strip()
+            secret_clean = secret_part.strip()
+            if kid_clean and secret_clean and kid_clean not in keyring:
+                keyring[kid_clean] = secret_clean
+    return keyring
+
+
+def create_access_token(
+    user_id: uuid.UUID,
+    *,
+    kid: str | None = None,
+) -> tuple[str, int]:
     now = datetime.now(UTC)
     expires_in = settings.access_token_expire_minutes * 60
+    keyring = get_jwt_keyring()
+    effective_kid = (kid or settings.jwt_active_kid).strip() or "k1"
+    signing_secret = keyring.get(effective_kid, settings.jwt_secret_key)
+
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "typ": "access",
@@ -126,17 +198,28 @@ def create_access_token(user_id: uuid.UUID) -> tuple[str, int]:
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(seconds=expires_in)).timestamp()),
     }
-    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    token = jwt.encode(
+        payload,
+        signing_secret,
+        algorithm=settings.jwt_algorithm,
+        headers={"kid": effective_kid},
+    )
     return token, expires_in
 
 
 def create_refresh_token(
     user_id: uuid.UUID,
     family_id: uuid.UUID,
+    *,
+    kid: str | None = None,
 ) -> tuple[str, str, datetime]:
     now = datetime.now(UTC)
     expires_at = now + timedelta(days=settings.refresh_token_expire_days)
     jti = uuid.uuid4().hex
+    keyring = get_jwt_keyring()
+    effective_kid = (kid or settings.jwt_active_kid).strip() or "k1"
+    signing_secret = keyring.get(effective_kid, settings.jwt_secret_key)
+
     payload: dict[str, Any] = {
         "sub": str(user_id),
         "typ": "refresh",
@@ -145,15 +228,43 @@ def create_refresh_token(
         "iat": int(now.timestamp()),
         "exp": int(expires_at.timestamp()),
     }
-    token = jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    token = jwt.encode(
+        payload,
+        signing_secret,
+        algorithm=settings.jwt_algorithm,
+        headers={"kid": effective_kid},
+    )
     return token, jti, expires_at
 
 
 def decode_jwt_token(token: str, *, expected_type: str) -> dict[str, Any]:
+    invalid_code = "INVALID_REFRESH_TOKEN" if expected_type == "refresh" else "UNAUTHORIZED"
+    try:
+        header = jwt.get_unverified_header(token)
+    except jwt.PyJWTError as exc:
+        raise AppError(
+            code=invalid_code,
+            message="Oturum doğrulaması başarısız.",
+            status_code=401,
+        ) from exc
+
+    keyring = get_jwt_keyring()
+    token_kid = header.get("kid")
+    if token_kid is not None:
+        verification_secret = keyring.get(str(token_kid))
+        if verification_secret is None:
+            raise AppError(
+                code=invalid_code,
+                message="Oturum doğrulaması başarısız.",
+                status_code=401,
+            )
+    else:
+        verification_secret = settings.jwt_secret_key
+
     try:
         payload = jwt.decode(
             token,
-            settings.jwt_secret_key,
+            verification_secret,
             algorithms=[settings.jwt_algorithm],
             options={"require": ["sub", "typ", "jti", "exp"]},
         )
@@ -165,9 +276,8 @@ def decode_jwt_token(token: str, *, expected_type: str) -> dict[str, Any]:
             status_code=401,
         ) from exc
     except jwt.PyJWTError as exc:
-        code = "INVALID_REFRESH_TOKEN" if expected_type == "refresh" else "UNAUTHORIZED"
         raise AppError(
-            code=code,
+            code=invalid_code,
             message="Oturum doğrulaması başarısız.",
             status_code=401,
         ) from exc
@@ -196,3 +306,83 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         if request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
         return response
+
+
+class JsonBodySizeLimitMiddleware:
+    """F13-2: Streaming ASGI guard rejecting oversized JSON bodies with 413 PAYLOAD_TOO_LARGE."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int | None = None) -> None:
+        self._app = app
+        self._explicit_max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+
+        headers = {k.lower(): v for k, v in scope.get("headers", [])}
+        content_type = headers.get(b"content-type", b"").decode("latin-1", errors="ignore").lower()
+        if "application/json" not in content_type:
+            await self._app(scope, receive, send)
+            return
+
+        max_limit = (
+            self._explicit_max_bytes
+            if self._explicit_max_bytes is not None
+            else settings.max_json_body_bytes
+        )
+        raw_req_id = headers.get(b"x-request-id", b"").decode("latin-1", errors="ignore").strip()
+        req_id = raw_req_id or f"req_{uuid.uuid4().hex[:20]}"
+
+        content_length_raw = (
+            headers.get(b"content-length", b"").decode("latin-1", errors="ignore").strip()
+        )
+        if content_length_raw.isdigit() and int(content_length_raw) > max_limit:
+            await self._send_413(scope, receive, send, req_id)
+            return
+
+        accumulated = bytearray()
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] != "http.request":
+                if message["type"] == "http.disconnect":
+                    return
+                continue
+            chunk = message.get("body", b"")
+            if len(accumulated) + len(chunk) > max_limit:
+                await self._send_413(scope, receive, send, req_id)
+                return
+            accumulated.extend(chunk)
+            more_body = bool(message.get("more_body", False))
+
+        body_bytes = bytes(accumulated)
+        delivered = False
+
+        async def replay_receive() -> Message:
+            nonlocal delivered
+            if not delivered:
+                delivered = True
+                return {"type": "http.request", "body": body_bytes, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self._app(scope, replay_receive, send)
+
+    @staticmethod
+    async def _send_413(scope: Scope, receive: Receive, send: Send, request_id: str) -> None:
+        resp = JSONResponse(
+            status_code=413,
+            content={
+                "error": {
+                    "code": "PAYLOAD_TOO_LARGE",
+                    "message": "Gönderilen JSON gövdesi izin verilen boyut sınırını aşıyor.",
+                    "request_id": request_id,
+                }
+            },
+            headers={
+                REQUEST_ID_HEADER: request_id,
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+            },
+        )
+        await resp(scope, receive, send)

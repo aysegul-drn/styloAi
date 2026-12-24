@@ -1,0 +1,33 @@
+title = "StyloAI Gitleaks Secret Scanning Policy (F13-1)"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "styloai-fernet-or-hmac-prod-secret"
+description = "Detects hardcoded production PHONE_ENCRYPTION_KEY, JWT_SECRET_KEY, or PII_HMAC_SECRET"
+regex = '''(?i)\b(?:PHONE_ENCRYPTION_KEY|PHONE_ENCRYPTION_KEYS|JWT_SECRET_KEY|PII_HMAC_SECRET|TRYON_API_KEY|AI_API_KEY|SMS_API_KEY)\s*[:=]\s*["']([A-Za-z0-9_\-+/=]{32,})["']'''
+secretGroup = 1
+keywords = [
+    "phone_encryption_key",
+    "jwt_secret_key",
+    "pii_hmac_secret",
+    "tryon_api_key",
+    "ai_api_key",
+    "sms_api_key",
+]
+
+[allowlist]
+description = "Allow documented local-dev placeholders, unit tests, and example templates"
+paths = [
+    '''(^|/)\.env\.example$''',
+    '''^backend/tests/''',
+    '''^android/app/src/test/''',
+    '''^docs/runbooks/''',
+]
+regexes = [
+    '''dev-only-(?:jwt|pii-hmac)-secret-change-in-env''',
+    '''minioadmin(?:_dev_secret)?''',
+    '''stylo_dev_password''',
+    '''sha256/(?:A{43}=|B{43}=)''',
+]

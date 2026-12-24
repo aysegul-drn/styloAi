@@ -2,7 +2,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -233,6 +234,10 @@ async def parse_product_screenshot(
     return summary
 
 
+class ProductHistoryResponse(BaseModel):
+    items: list[ProductSummary]
+
+
 def _parse_product_uuid(product_id: str) -> uuid.UUID:
     try:
         return uuid.UUID(product_id)
@@ -244,10 +249,29 @@ def _parse_product_uuid(product_id: str) -> uuid.UUID:
         ) from exc
 
 
+@router.get("/history", response_model=ProductHistoryResponse)
+async def list_my_product_history(
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> ProductHistoryResponse:
+    """F13-2: Strictly owner-scoped parsed product history."""
+    stmt = (
+        select(Product)
+        .where(Product.created_by_user_id == current_user.id)
+        .order_by(Product.updated_at.desc(), Product.id.desc())
+        .limit(limit)
+    )
+    rows = list((await session.execute(stmt)).scalars().all())
+    return ProductHistoryResponse(
+        items=[_product_to_summary(row, cache_hit=True) for row in rows]
+    )
+
+
 @router.get("/{product_id}", response_model=ProductSummary)
 async def get_product(
     product_id: str,
-    _: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> ProductSummary:
     uid = _parse_product_uuid(product_id)
@@ -258,6 +282,17 @@ async def get_product(
             message="Ürün bulunamadı.",
             status_code=404,
         )
+    # Private user-uploaded screenshots (without public marketplace URL) are owner-only
+    if (
+        product.normalized_url is None
+        and product.created_by_user_id is not None
+        and product.created_by_user_id != current_user.id
+    ):
+        raise AppError(
+            code="FORBIDDEN",
+            message="Bu özel ekran görüntüsü kaydına erişim yetkiniz bulunmuyor.",
+            status_code=403,
+        )
     return _product_to_summary(product, cache_hit=False)
 
 
@@ -265,7 +300,7 @@ async def get_product(
 async def update_product(
     product_id: str,
     payload: ProductUpdateRequest,
-    _: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
     product_cache: Annotated[ProductCache, Depends(get_product_cache)],
 ) -> ProductSummary:
@@ -276,6 +311,12 @@ async def update_product(
             code="PRODUCT_NOT_FOUND",
             message="Ürün bulunamadı.",
             status_code=404,
+        )
+    if product.created_by_user_id is not None and product.created_by_user_id != current_user.id:
+        raise AppError(
+            code="FORBIDDEN",
+            message="Başka bir kullanıcıya ait ürün kaydını düzenleyemezsiniz.",
+            status_code=403,
         )
 
     updates = payload.model_dump(exclude_unset=True)

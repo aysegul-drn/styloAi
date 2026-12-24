@@ -2,9 +2,11 @@
 
 import json
 import time
+import uuid
 from typing import Any, Protocol
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 
@@ -17,6 +19,8 @@ class FitReportCache(Protocol):
     async def set(self, cache_key: str, payload: dict[str, Any], ttl_seconds: int) -> None: ...
 
     async def delete(self, cache_key: str) -> None: ...
+
+    async def invalidate_user(self, user_id: uuid.UUID) -> int: ...
 
 
 class InMemoryFitReportCache:
@@ -39,6 +43,13 @@ class InMemoryFitReportCache:
 
     async def delete(self, cache_key: str) -> None:
         self._store.pop(cache_key, None)
+
+    async def invalidate_user(self, user_id: uuid.UUID) -> int:
+        prefix = f"{user_id}:"
+        matching = [k for k in self._store if k.startswith(prefix)]
+        for key in matching:
+            self._store.pop(key, None)
+        return len(matching)
 
     def clear(self) -> None:
         self._store.clear()
@@ -63,6 +74,16 @@ class RedisFitReportCache:
 
     async def delete(self, cache_key: str) -> None:
         await self._redis.delete(f"fit_report:{cache_key}")
+
+    async def invalidate_user(self, user_id: uuid.UUID) -> int:
+        deleted = 0
+        try:
+            keys = [k async for k in self._redis.scan_iter(match=f"fit_report:{user_id}:*")]
+            if keys:
+                deleted += int(await self._redis.delete(*keys))
+        except RedisError:
+            return 0
+        return deleted
 
 
 _memory_cache = InMemoryFitReportCache()

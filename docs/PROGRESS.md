@@ -1,8 +1,8 @@
 # PROGRESS (agent günceller, kısa tut)
 
 ## Durum
-- Aktif faz: 12 (Faz 0–12 tamamlandı)
-- Son tamamlanan task: F12-1..F12-8 (Android Tasarım Cilası, Karanlık Tema `StyloDarkColorScheme` + Ayarlar `Sistem/Açık/Koyu` seçici, `WCAG AA` `>=4.5:1` kontrast + `48dp` dokunma alanı + `TalkBack` semantiği + `%200` `fontScale` önizlemeleri, ortak `StyloEmptyState`/`StyloLoadingSkeleton`/`ConnectivityObserver`/`request_id` kopyalamalı `StyloErrorCard`, tüm ekran/ViewModel metinlerinin `strings.xml` & `plurals` kaynaklarına taşınması + `StyloFormatters`, Coil `%20` RAM/`RGB_565`/`product_hash` & `tryon_job_id` kararlı önbellek, `core-splashscreen` + `ColdStartTracker` + `Baseline Profile`, R8/ProGuard + `data_extraction_rules.xml`, `FLAG_SECURE` ve `PiiScrubbingCrashReporter` + `Phase12PolishAndPrivacyTest`)
+- Aktif faz: 13 (Faz 0–13 tamamlandı)
+- Son tamamlanan task: F13-1..F13-8 (CI güvenlik kapısı `gitleaks`/`pip-audit`/Trivy + sertleştirilmiş non-root `Dockerfile`, `test_asvs_idor_faz13.py` ASVS L2/IDOR/JWT/413/SSRF regresyon paketi, `ZeroPiiLogFilter` + `SanitizedTelemetryBuffer` Sıfır-PII telemetri, `MultiFernet` `phone_enc` rotasyon CLI + JWT `kid` keyring + `docs/runbooks/key-and-pin-rotation.md`, 12 ay hareketsizlik temizliği & tam `DB + Redis + S3` silme servisi `erasure.py`, sürümlü KVKK hukuki metinleri & VERBİS/ticari AI lisans kapanışı, Google Play Web Hesap ve Veri Silme Kapısı `/account-deletion` ve `docs/legal/google-play-data-safety.md`)
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.
@@ -33,4 +33,4 @@
   | `wardrobe (upsert)` | 1 | 39.31 | 39.31 | 39.31 | 0.0% |
 
 ## Açık sorunlar
-- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0009_faz11_performance_indexes`) ve `pytest -q` (107/107) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.
+- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0009_faz11_performance_indexes`) ve `pytest -q` (`107` mevcut + `7` Faz 13 güvenlik = `114/114`) doğrulandı; yerel makinede Docker Desktop, `pip-audit`/`gitleaks`/Trivy ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından CI güvenlik taramaları, `alembic upgrade head`, Docker imaj taraması ve `./gradlew assembleRelease testDebugUnitTest` GitHub Actions CI üzerinde çalıştırılmalıdır.

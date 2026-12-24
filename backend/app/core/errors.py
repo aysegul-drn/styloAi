@@ -13,6 +13,7 @@ HTTP_STATUS_ERROR_MAP: dict[int, tuple[str, str]] = {
     404: ("NOT_FOUND", "İstenen kaynak bulunamadı."),
     405: ("METHOD_NOT_ALLOWED", "Bu uç nokta için kullanılan HTTP metodu desteklenmiyor."),
     409: ("CONFLICT", "İstek mevcut kayıt durumuyla çakışıyor."),
+    413: ("PAYLOAD_TOO_LARGE", "Gönderilen veri boyutu izin verilen sınırı aşıyor."),
     422: ("VALIDATION_ERROR", "Geçersiz istek verisi gönderildi."),
     429: ("RATE_LIMITED", "Çok fazla istek gönderildi, lütfen biraz sonra tekrar deneyin."),
     500: ("INTERNAL_ERROR", "Beklenmeyen bir sunucu hatası oluştu."),
@@ -125,7 +126,17 @@ def register_exception_handlers(app: FastAPI) -> None:
         )
 
     @app.exception_handler(Exception)
-    async def handle_unexpected_error(request: Request, _exc: Exception) -> JSONResponse:
+    async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+        from app.core.telemetry import capture_sanitized_exception
+
+        capture_sanitized_exception(
+            exc,
+            context={
+                "path": request.url.path,
+                "method": request.method,
+                "request_id": get_request_id(request),
+            },
+        )
         code, message = HTTP_STATUS_ERROR_MAP[500]
         return build_error_response(
             request,

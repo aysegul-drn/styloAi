@@ -28,11 +28,18 @@ class Settings(BaseSettings):
 
     jwt_secret_key: str = "dev-only-jwt-secret-change-in-env-min-32-bytes"
     jwt_algorithm: str = "HS256"
+    jwt_active_kid: str = "k1"
+    jwt_previous_keys: str = ""
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
 
     phone_encryption_key: str = ""
+    phone_encryption_legacy_keys: str = ""
     pii_hmac_secret: str = "dev-only-pii-hmac-secret-change-in-env-32b"
+
+    max_json_body_bytes: int = 262_144
+    kvkk_support_email: str = "kvkk@styloai.app"
+    kvkk_data_controller_name: str = "StyloAI Teknoloji A.Ş."
 
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:8000"
     sms_provider: str = "console"
