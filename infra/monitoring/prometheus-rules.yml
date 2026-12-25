@@ -1,0 +1,94 @@
+groups:
+  - name: styloai_api_and_infra
+    rules:
+      - alert: StyloAiHigh5xxRate
+        expr: |
+          (
+            sum(rate(http_requests_total{service="styloai-api",status=~"5.."}[5m]))
+            /
+            clamp_min(sum(rate(http_requests_total{service="styloai-api"}[5m])), 1)
+          ) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+          team: backend
+        annotations:
+          summary: "StyloAI API 5xx hata oranı %2 üzerinde"
+          description: "Son 5 dakikada 5xx oranı eşiği aştı. /health/ready ve Sentry olaylarını kontrol edin."
+
+      - alert: StyloAiHighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(http_request_duration_seconds_bucket{service="styloai-api"}[5m])) by (le)
+          ) > 1.5
+        for: 10m
+        labels:
+          severity: warning
+          team: backend
+        annotations:
+          summary: "StyloAI API p95 gecikmesi 1.5s üzerinde"
+          description: "Son 10 dakikada API p95 yanıt süresi hedef değerin üzerinde."
+
+      - alert: StyloAiDiskSpaceLow
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+        for: 10m
+        labels:
+          severity: warning
+          team: infra
+        annotations:
+          summary: "Sunucu disk boş alanı %15 altında"
+
+      - alert: StyloAiPostgresConnectionsHigh
+        expr: |
+          (pg_stat_activity_count / pg_settings_max_connections) > 0.80
+        for: 5m
+        labels:
+          severity: critical
+          team: infra
+        annotations:
+          summary: "PostgreSQL bağlantı havuzu %80 üzerinde"
+
+  - name: styloai_vton_and_budget
+    rules:
+      - alert: StyloAiVtonQueueWaitHigh
+        expr: styloai_vton_queue_wait_seconds_p95 > 45
+        for: 5m
+        labels:
+          severity: warning
+          team: ai
+        annotations:
+          summary: "VTON kuyruk bekleme süresi 45s üzerinde"
+
+      - alert: StyloAiVtonSuccessRateLow
+        expr: |
+          (
+            sum(rate(styloai_vton_jobs_total{status="completed"}[15m]))
+            /
+            clamp_min(sum(rate(styloai_vton_jobs_total{status=~"completed|failed"}[15m])), 1)
+          ) < 0.92
+        for: 15m
+        labels:
+          severity: critical
+          team: ai
+        annotations:
+          summary: "VTON başarı oranı %92 altında"
+
+      - alert: StyloAiDailyAiBudgetWarning
+        expr: styloai_ai_daily_spend_usd > 50
+        for: 5m
+        labels:
+          severity: warning
+          team: ops
+        annotations:
+          summary: "Günlük AI/VTON bütçe tüketimi 50 USD eşiğini aştı"
+
+      - alert: StyloAiDailyAiBudgetCritical
+        expr: styloai_ai_daily_spend_usd > 100
+        for: 1m
+        labels:
+          severity: critical
+          team: ops
+        annotations:
+          summary: "Günlük AI/VTON bütçe tüketimi 100 USD kritik eşiğini aştı"

@@ -1,0 +1,116 @@
+name: Deploy Backend (Staging / Production)
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target deployment environment"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+      image_tag:
+        description: "Container image tag to deploy (or rollback to)"
+        required: true
+        type: string
+      skip_migrations:
+        description: "Skip Alembic upgrade head (use for image-only rollback)"
+        required: false
+        default: false
+        type: boolean
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    name: Build & Push Hardened Backend Image
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tag
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.image_tag || github.ref_name }}"
+          IMAGE="ghcr.io/${{ github.repository_owner }}/styloai-backend:${TAG}"
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ steps.meta.outputs.image }}
+
+  deploy:
+    name: Migrate & Rollout (${{ github.event.inputs.environment || 'staging' }})
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    environment: ${{ github.event.inputs.environment || 'staging' }}
+    concurrency:
+      group: deploy-${{ github.event.inputs.environment || 'staging' }}
+      cancel-in-progress: false
+    steps:
+      - name: Run backward-compatible Alembic migration & rollout via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          BACKEND_IMAGE: ${{ needs.build-and-push.outputs.image }}
+          SKIP_MIGRATIONS: ${{ github.event.inputs.skip_migrations || 'false' }}
+          TARGET_ENV: ${{ github.event.inputs.environment || 'staging' }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          envs: BACKEND_IMAGE,SKIP_MIGRATIONS,TARGET_ENV
+          script: |
+            set -euo pipefail
+            cd /opt/styloai/backend
+
+            # Save previous image for rapid rollback
+            if [ -f .current_image ]; then
+              cp .current_image .previous_image
+            fi
+
+            docker pull "$BACKEND_IMAGE"
+
+            if [ "$SKIP_MIGRATIONS" != "true" ]; then
+              # Backward-compatible Alembic migration before rolling app containers
+              docker run --rm --env-file ".env.${TARGET_ENV}" "$BACKEND_IMAGE" alembic upgrade head
+            fi
+
+            APP_ENV="$TARGET_ENV" ENV_FILE=".env.${TARGET_ENV}" BACKEND_IMAGE="$BACKEND_IMAGE" \
+              docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+            echo "$BACKEND_IMAGE" > .current_image
+
+      - name: Post-deploy smoke test (/health & /health/ready)
+        run: |
+          set -euo pipefail
+          BASE_URL="${{ secrets.PUBLIC_API_BASE_URL }}"
+          for i in $(seq 1 12); do
+            if curl -fsS "${BASE_URL}/health" && curl -fsS "${BASE_URL}/health/ready"; then
+              echo "Smoke check passed."
+              exit 0
+            fi
+            echo "Waiting for service readiness ($i/12)..."
+            sleep 5
+          done
+          echo "Smoke check failed; execute rollback runbook." >&2
+          exit 1

@@ -10,34 +10,69 @@ android {
     namespace = "com.styloai.app"
     compileSdk = 35
 
+    val propVersionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+    val propVersionName = (project.findProperty("versionName") as String?)?.takeIf { it.isNotBlank() }
+    val keystorePath = System.getenv("STYLOAI_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+    val keystorePassword = System.getenv("STYLOAI_KEYSTORE_PASSWORD")
+    val keyAlias = System.getenv("STYLOAI_KEY_ALIAS")
+    val keyPassword = System.getenv("STYLOAI_KEY_PASSWORD")
+
     defaultConfig {
         applicationId = "com.styloai.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = propVersionCode ?: 1
+        versionName = propVersionName ?: "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "API_BASE_URL", "\"http://10.0.2.2:8000/\"")
-        buildConfigField("String", "SSL_PIN_HOST", "\"api.styloai.app\"")
+        buildConfigField(
+            "String",
+            "API_BASE_URL",
+            "\"${System.getenv("STYLOAI_API_BASE_URL")?.takeIf { it.isNotBlank() } ?: "http://10.0.2.2:8000/"}\"",
+        )
+        buildConfigField(
+            "String",
+            "SSL_PIN_HOST",
+            "\"${System.getenv("STYLOAI_SSL_PIN_HOST")?.takeIf { it.isNotBlank() } ?: "api.styloai.app"}\"",
+        )
         buildConfigField(
             "String",
             "SSL_PIN_ACTIVE",
-            "\"sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"",
+            "\"${System.getenv("STYLOAI_SSL_PIN_ACTIVE")?.takeIf { it.isNotBlank() } ?: "sha256/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}\"",
         )
         buildConfigField(
             "String",
             "SSL_PIN_BACKUP",
-            "\"sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=\"",
+            "\"${System.getenv("STYLOAI_SSL_PIN_BACKUP")?.takeIf { it.isNotBlank() } ?: "sha256/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="}\"",
         )
-        buildConfigField("String", "SSL_PIN_EXPIRATION_ISO", "\"2027-06-30\"")
-        buildConfigField("String", "CRASH_REPORTING_DSN", "\"\"")
+        buildConfigField(
+            "String",
+            "SSL_PIN_EXPIRATION_ISO",
+            "\"${System.getenv("STYLOAI_SSL_PIN_EXPIRATION_ISO")?.takeIf { it.isNotBlank() } ?: "2027-06-30"}\"",
+        )
+        buildConfigField(
+            "String",
+            "CRASH_REPORTING_DSN",
+            "\"${System.getenv("STYLOAI_CRASH_REPORTING_DSN").orEmpty()}\"",
+        )
+    }
+
+    signingConfigs {
+        if (keystorePath != null && keystorePassword != null && keyAlias != null && keyPassword != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = keystorePassword
+                this.keyAlias = keyAlias
+                this.keyPassword = keyPassword
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
