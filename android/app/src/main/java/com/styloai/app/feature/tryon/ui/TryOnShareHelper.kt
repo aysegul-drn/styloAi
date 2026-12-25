@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.styloai.app.R
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,8 +34,11 @@ object TryOnShareHelper {
             val targetFile = File(dir, "styloai_kabin_${jobId.take(12)}.webp")
             val request = Request.Builder().url(imageUrl).build()
             httpClient.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Görsel indirilemedi (HTTP ${response.code})." }
-                val bytes = response.body?.bytes() ?: error("Boş görsel yanıtı.")
+                check(response.isSuccessful) {
+                    context.getString(R.string.tryon_share_err_download_http, response.code)
+                }
+                val bytes = response.body?.bytes()
+                    ?: error(context.getString(R.string.tryon_share_err_empty_body))
                 targetFile.writeBytes(bytes)
             }
             FileProvider.getUriForFile(
@@ -51,7 +55,10 @@ object TryOnShareHelper {
             putExtra(Intent.EXTRA_STREAM, contentUri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(shareIntent, "Sanal Kabin Görünümünü Paylaş")
+        val chooser = Intent.createChooser(
+            shareIntent,
+            context.getString(R.string.tryon_share_chooser_title),
+        )
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
     }
@@ -65,8 +72,11 @@ object TryOnShareHelper {
         runCatching {
             val request = Request.Builder().url(imageUrl).build()
             val bytes = httpClient.newCall(request).execute().use { response ->
-                check(response.isSuccessful) { "Görsel indirilemedi (HTTP ${response.code})." }
-                response.body?.bytes() ?: error("Boş görsel yanıtı.")
+                check(response.isSuccessful) {
+                    context.getString(R.string.tryon_share_err_download_http, response.code)
+                }
+                response.body?.bytes()
+                    ?: error(context.getString(R.string.tryon_share_err_empty_body))
             }
 
             val fileName = "StyloAI_Kabin_${jobId.take(8)}_${System.currentTimeMillis()}.webp"
@@ -80,9 +90,9 @@ object TryOnShareHelper {
             }
             val resolver = context.contentResolver
             val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: error("Galeriye kayıt açılamadı.")
+                ?: error(context.getString(R.string.tryon_share_err_gallery_open))
             resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                ?: error("Galeriye yazılamadı.")
+                ?: error(context.getString(R.string.tryon_share_err_gallery_write))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)

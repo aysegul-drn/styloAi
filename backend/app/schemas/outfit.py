@@ -1,3 +1,5 @@
+import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -8,6 +10,7 @@ OutfitOccasion = Literal["casual", "office", "evening"]
 OutfitSeason = Literal["yaz", "kis", "mevsimlik"]
 OutfitSlot = Literal["upper", "lower", "shoes", "bag", "outerwear"]
 HarmonyType = Literal["complementary", "analogous", "monochromatic", "capsule_neutral"]
+AnchorCategoryGroup = Literal["upper", "lower", "dress", "outerwear"]
 
 PRICE_DISPLAY_TR = "Fiyatı mağazada gör"
 AFFILIATE_DISCLOSURE_TR = (
@@ -59,3 +62,27 @@ class OutfitRecommendResponse(BaseModel):
     query_source: Literal["llm", "fallback"]
     cache_hit: bool = False
     items: list[OutfitSuggestionCard] = Field(min_length=3, max_length=3)
+
+
+class SavedOutfitCreateRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    anchor_wardrobe_item_id: uuid.UUID
+    suggestions: list[OutfitSuggestionCard] = Field(min_length=1, max_length=6)
+    occasion: OutfitOccasion = "casual"
+    is_favorite: bool = False
+
+
+class SavedOutfitResponse(BaseModel):
+    id: str
+    title: str
+    anchor_wardrobe_item_id: str
+    anchor_title: str | None = None
+    anchor_category_group: AnchorCategoryGroup | None = None
+    suggestions: list[OutfitSuggestionCard]
+    occasion: OutfitOccasion
+    is_favorite: bool
+    created_at: datetime
+
+
+class SavedOutfitListResponse(BaseModel):
+    items: list[SavedOutfitResponse]

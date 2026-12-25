@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai_engine.tryon.base import TryOnProvider, get_tryon_provider
 from app.api.deps import get_client_ip, get_current_user
+from app.core.circuit_breaker import CircuitBreakerOpenError, get_circuit_breaker
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.request_id import get_request_id
@@ -33,6 +34,7 @@ from app.schemas.tryon import (
     TryOnReportResponse,
 )
 from app.services.audit import record_audit_event
+from app.services.cost_telemetry import get_cost_telemetry_service
 from app.services.storage import (
     ObjectStorage,
     assert_user_owns_object_key,
@@ -341,11 +343,42 @@ async def create_tryon_job(
             reason_code="DEDUP_CACHE_HIT",
         )
         await session.commit()
+        await get_cost_telemetry_service().record_usage(
+            provider=cached_job.provider_name,
+            operation="vton_dedup_cache",
+            cache_hit=True,
+            vton_credits=0,
+            explicit_cost_usd=0.0,
+        )
         return await _job_to_response(
             cached_job,
             storage=storage,
             requesting_user_id=current_user.id,
             cached=True,
+        )
+
+    # 5b. F11-4 & F11-8: Circuit breaker & budget kill-switch BEFORE quota reservation
+    try:
+        await get_circuit_breaker("vton").before_call()
+    except CircuitBreakerOpenError as exc:
+        raise AppError(
+            code="AI_PROVIDER_TEMPORARILY_UNAVAILABLE",
+            message=(
+                "Sanal giydirme servisi geçici olarak kullanılamıyor. "
+                "Kotanızdan düşüm yapılmadı, lütfen biraz sonra tekrar deneyin."
+            ),
+            status_code=503,
+        ) from exc
+
+    kill_active, _ = await get_cost_telemetry_service().is_vton_kill_switch_active(now)
+    if kill_active:
+        raise AppError(
+            code="AI_BUDGET_LIMIT_REACHED",
+            message=(
+                "Günlük yapay zekâ maliyet limiti aşıldığı için yeni sanal giydirme "
+                "işlemleri geçici olarak duraklatıldı. Kotanızdan düşüm yapılmadı."
+            ),
+            status_code=503,
         )
 
     # 6. F7-1: Atomic quota + single-active-job lock reservation BEFORE enqueueing

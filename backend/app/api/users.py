@@ -5,16 +5,15 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile, status
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_client_ip, get_current_user
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.request_id import get_request_id
-from app.core.security import decrypt_phone, hmac_digest
 from app.db.session import get_db_session
-from app.models.auth import Consent, OtpChallenge, User
+from app.models.auth import Consent, User
 from app.models.body import BodyPhoto, BodyProfile
 from app.schemas.auth import (
     ConsentItem,
@@ -29,6 +28,11 @@ from app.schemas.body import (
     PrivateObjectAccessResponse,
 )
 from app.services.audit import record_audit_event
+from app.services.erasure import (
+    execute_biometric_and_personal_data_erasure,
+    execute_full_account_erasure,
+)
+from app.services.fit.report_cache import FitReportCache, get_fit_report_cache
 from app.services.photo_pipeline import (
     PhotoQualityAnalyzer,
     get_photo_quality_analyzer,
@@ -43,6 +47,7 @@ from app.services.storage import (
     get_photo_cache,
     purge_user_photo_and_derivatives,
 )
+from app.services.tryon_quota import TryOnQuotaService, get_tryon_quota_service
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
@@ -495,30 +500,16 @@ async def delete_my_personal_data(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     storage: Annotated[ObjectStorage, Depends(get_object_storage)],
     cache: Annotated[PhotoArtifactCache, Depends(get_photo_cache)],
+    fit_cache: Annotated[FitReportCache, Depends(get_fit_report_cache)],
+    quota_service: Annotated[TryOnQuotaService, Depends(get_tryon_quota_service)],
 ) -> Response:
-    now = datetime.now(UTC)
-    current_user.phone_enc = None
-    current_user.phone_hash = None
-    current_user.phone_verified_at = None
-    current_user.birth_year = None
-    current_user.data_cleared_at = now
-
-    await session.execute(delete(BodyProfile).where(BodyProfile.user_id == current_user.id))
-    await purge_user_photo_and_derivatives(
+    await execute_biometric_and_personal_data_erasure(
         session,
-        user_id=current_user.id,
+        user=current_user,
         storage=storage,
-        cache=cache,
-    )
-
-    await session.execute(
-        update(Consent)
-        .where(
-            Consent.user_id == current_user.id,
-            Consent.type != "kvkk_aydinlatma",
-            Consent.revoked_at.is_(None),
-        )
-        .values(revoked_at=now)
+        photo_cache=cache,
+        fit_cache=fit_cache,
+        quota_service=quota_service,
     )
     record_audit_event(
         session,
@@ -538,24 +529,18 @@ async def delete_my_account(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     storage: Annotated[ObjectStorage, Depends(get_object_storage)],
     cache: Annotated[PhotoArtifactCache, Depends(get_photo_cache)],
+    fit_cache: Annotated[FitReportCache, Depends(get_fit_report_cache)],
+    quota_service: Annotated[TryOnQuotaService, Depends(get_tryon_quota_service)],
 ) -> Response:
     user_id = current_user.id
-    target_hashes = [hmac_digest("otp_target", current_user.email)]
-    if current_user.phone_enc:
-        decrypted_phone = decrypt_phone(current_user.phone_enc)
-        target_hashes.append(hmac_digest("otp_target", decrypted_phone))
-
-    await purge_user_photo_and_derivatives(
+    await execute_full_account_erasure(
         session,
-        user_id=user_id,
+        user=current_user,
         storage=storage,
-        cache=cache,
+        photo_cache=cache,
+        fit_cache=fit_cache,
+        quota_service=quota_service,
     )
-
-    await session.execute(
-        delete(OtpChallenge).where(OtpChallenge.target_hash.in_(target_hashes))
-    )
-    await session.delete(current_user)
     record_audit_event(
         session,
         event_type="account_deleted",

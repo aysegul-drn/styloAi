@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -190,6 +191,8 @@ class TryOnQuotaService(Protocol):
         now: datetime | None = None,
     ) -> tuple[int, int, str | None]: ...
 
+    async def purge_user(self, user_id: uuid.UUID) -> int: ...
+
 
 class InMemoryTryOnQuotaService:
     """In-process atomic quota and single-flight lock serialized via `asyncio.Lock`."""
@@ -296,6 +299,22 @@ class InMemoryTryOnQuotaService:
                 self._active.get(uid),
             )
 
+    async def purge_user(self, user_id: uuid.UUID) -> int:
+        uid = str(user_id)
+        removed = 0
+        async with self._lock:
+            if self._active.pop(uid, None) is not None:
+                removed += 1
+            day_keys = [k for k in self._daily if k[0] == uid]
+            for k in day_keys:
+                self._daily.pop(k, None)
+                removed += 1
+            month_keys = [k for k in self._monthly if k[0] == uid]
+            for k in month_keys:
+                self._monthly.pop(k, None)
+                removed += 1
+        return removed
+
 
 class RedisLuaTryOnQuotaService:
     """Distributed atomic quota and active-job lock backed by single-roundtrip Redis Lua scripts."""
@@ -396,6 +415,22 @@ class RedisLuaTryOnQuotaService:
             int(m_raw or 0),
             str(active_raw) if active_raw is not None else None,
         )
+
+    async def purge_user(self, user_id: uuid.UUID) -> int:
+        uid = str(user_id)
+        deleted = 0
+        try:
+            for pattern in (
+                f"vton:quota:active:{uid}",
+                f"vton:quota:day:{uid}:*",
+                f"vton:quota:month:{uid}:*",
+            ):
+                keys = [k async for k in self._redis.scan_iter(match=pattern)]
+                if keys:
+                    deleted += int(await self._redis.delete(*keys))
+        except RedisError:
+            return 0
+        return deleted
 
 
 def record_cost_ledger_entry(

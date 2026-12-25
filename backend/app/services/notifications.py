@@ -31,7 +31,7 @@ class ConsoleSmsProvider:
         masked = _mask_target(target)
         if settings.app_env in ("development", "test"):
             self.dev_outbox[hmac_digest("otp_target", target)] = code
-            logger.info("[DEV-OTP] target=%s purpose=%s code=%s", masked, purpose, code)
+            logger.info("[DEV-OTP] target=%s purpose=%s dispatched", masked, purpose)
 
 
 class NetgsmSmsProvider:
@@ -88,6 +88,7 @@ class EmailNotifier:
     def __init__(self) -> None:
         self.lockout_alerts_sent: list[str] = []
         self.dev_reset_codes: dict[str, str] = {}
+        self.dev_deletion_codes: dict[str, str] = {}
 
     async def send_account_locked_alert(self, email: str) -> None:
         email_hash = hmac_digest("email", email)
@@ -102,9 +103,16 @@ class EmailNotifier:
         if settings.app_env in ("development", "test"):
             self.dev_reset_codes[hmac_digest("otp_target", email)] = code
             logger.info(
-                "[DEV-EMAIL] Password reset code for %s: %s",
+                "[DEV-EMAIL] Password reset code for %s",
                 _mask_target(email),
-                code,
+            )
+
+    async def send_account_deletion_code(self, email: str, code: str) -> None:
+        if settings.app_env in ("development", "test"):
+            self.dev_deletion_codes[hmac_digest("otp_target", email)] = code
+            logger.info(
+                "[DEV-EMAIL] Account/data deletion verification dispatched to %s",
+                _mask_target(email),
             )
 
 

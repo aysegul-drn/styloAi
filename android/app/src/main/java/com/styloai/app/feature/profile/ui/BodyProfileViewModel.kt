@@ -1,7 +1,11 @@
 package com.styloai.app.feature.profile.ui
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.profile.data.BodyPhotoStatusResponseDto
 import com.styloai.app.feature.profile.data.BodyProfileGateway
@@ -20,12 +24,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class PhotoLifecycleBadge(val labelTr: String) {
-    NONE("Fotoğraf Yüklenmedi"),
-    PREVIEW_PENDING("Onay Bekleyen Önizleme"),
-    UPLOADING("Kalite ve Güvenlik Kontrolü Yapılıyor..."),
-    READY("Tam Boy Fotoğraf Hazır"),
-    CONSENT_REQUIRED("KVKK Açık Rıza Onayı Gerekli"),
+enum class PhotoLifecycleBadge(@StringRes val labelRes: Int) {
+    NONE(R.string.photo_badge_none),
+    PREVIEW_PENDING(R.string.photo_badge_preview_pending),
+    UPLOADING(R.string.photo_badge_uploading),
+    READY(R.string.photo_badge_ready),
+    CONSENT_REQUIRED(R.string.photo_badge_consent_required),
 }
 
 data class PendingPhotoSelection(
@@ -63,20 +67,27 @@ data class BodyProfileUiState(
     val isLoading: Boolean = false,
     val statusMessage: String? = null,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
 )
 
 @HiltViewModel
 class BodyProfileViewModel @Inject constructor(
     private val gateway: BodyProfileGateway,
     private val validator: ValidateAndConvertMeasurementsUseCase,
+    private val strings: StringResolver,
 ) : ViewModel() {
+
+    constructor(
+        gateway: BodyProfileGateway,
+        validator: ValidateAndConvertMeasurementsUseCase,
+    ) : this(gateway, validator, JvmStringsXmlResolver)
 
     private val _uiState = MutableStateFlow(BodyProfileUiState())
     val uiState: StateFlow<BodyProfileUiState> = _uiState.asStateFlow()
 
     fun loadInitialData() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
             val profileResult = gateway.getBodyProfile()
             val photoResult = gateway.getBodyPhotoStatus()
 
@@ -101,7 +112,10 @@ class BodyProfileViewModel @Inject constructor(
                 } else if (profileResult is ApiResult.Failure) {
                     val err = profileResult.error
                     if (err.httpStatus != 404 && err.code != "BODY_PROFILE_NOT_FOUND") {
-                        next = next.copy(errorMessage = err.message)
+                        next = next.copy(
+                            errorMessage = err.message,
+                            errorRequestId = err.requestId,
+                        )
                     }
                 }
 
@@ -122,6 +136,7 @@ class BodyProfileViewModel @Inject constructor(
                 form = validator.convertFormUnit(state.form, targetUnit),
                 fieldErrors = emptyMap(),
                 errorMessage = null,
+                errorRequestId = null,
             )
         }
     }
@@ -136,6 +151,7 @@ class BodyProfileViewModel @Inject constructor(
                 form = transform(state.form),
                 fieldErrors = emptyMap(),
                 errorMessage = null,
+                errorRequestId = null,
                 statusMessage = null,
             )
         }
@@ -184,6 +200,7 @@ class BodyProfileViewModel @Inject constructor(
                             isLoading = true,
                             fieldErrors = emptyMap(),
                             errorMessage = null,
+                            errorRequestId = null,
                             statusMessage = null,
                         )
                     }
@@ -193,13 +210,20 @@ class BodyProfileViewModel @Inject constructor(
                                 it.copy(
                                     isLoading = false,
                                     savedProfile = result.data,
-                                    statusMessage = "Ölçü profiliniz kaydedildi. Vücut tipiniz: ${result.data.bodyShapeLabelTr}",
+                                    statusMessage = strings.get(
+                                        R.string.profile_msg_saved,
+                                        result.data.bodyShapeLabelTr,
+                                    ),
                                 )
                             }
                         }
                         is ApiResult.Failure -> {
                             _uiState.update {
-                                it.copy(isLoading = false, errorMessage = result.error.message)
+                                it.copy(
+                                    isLoading = false,
+                                    errorMessage = result.error.message,
+                                    errorRequestId = result.error.requestId,
+                                )
                             }
                         }
                     }
@@ -209,7 +233,7 @@ class BodyProfileViewModel @Inject constructor(
     }
 
     fun setCameraGuideOpen(open: Boolean) {
-        _uiState.update { it.copy(isCameraGuideOpen = open, errorMessage = null) }
+        _uiState.update { it.copy(isCameraGuideOpen = open, errorMessage = null, errorRequestId = null) }
     }
 
     fun stagePhotoForPreview(bytes: ByteArray, mimeType: String, fileName: String) {
@@ -219,6 +243,7 @@ class BodyProfileViewModel @Inject constructor(
                 photoBadge = PhotoLifecycleBadge.PREVIEW_PENDING,
                 isCameraGuideOpen = false,
                 errorMessage = null,
+                errorRequestId = null,
                 statusMessage = null,
             )
         }
@@ -230,6 +255,7 @@ class BodyProfileViewModel @Inject constructor(
                 pendingPhoto = null,
                 photoBadge = mapDtoToBadge(state.photoStatus),
                 errorMessage = null,
+                errorRequestId = null,
             )
         }
     }
@@ -242,6 +268,7 @@ class BodyProfileViewModel @Inject constructor(
                     isLoading = true,
                     photoBadge = PhotoLifecycleBadge.UPLOADING,
                     errorMessage = null,
+                    errorRequestId = null,
                     statusMessage = null,
                 )
             }
@@ -259,7 +286,7 @@ class BodyProfileViewModel @Inject constructor(
                             pendingPhoto = null,
                             photoStatus = result.data,
                             photoBadge = mapDtoToBadge(result.data),
-                            statusMessage = "Fotoğrafınız EXIF verileri temizlenerek şifreli olarak kaydedildi.",
+                            statusMessage = strings.get(R.string.photo_msg_uploaded_encrypted),
                         )
                     }
                 }
@@ -277,6 +304,7 @@ class BodyProfileViewModel @Inject constructor(
                             isLoading = false,
                             photoBadge = fallbackBadge,
                             errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
                         )
                     }
                 }
@@ -286,7 +314,9 @@ class BodyProfileViewModel @Inject constructor(
 
     fun deleteCurrentPhoto() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null, statusMessage = null) }
+            _uiState.update {
+                it.copy(isLoading = true, errorMessage = null, errorRequestId = null, statusMessage = null)
+            }
             when (val result = gateway.deleteBodyPhoto()) {
                 is ApiResult.Success -> {
                     _uiState.update {
@@ -295,13 +325,17 @@ class BodyProfileViewModel @Inject constructor(
                             pendingPhoto = null,
                             photoStatus = BodyPhotoStatusResponseDto(hasPhoto = false, status = "none"),
                             photoBadge = PhotoLifecycleBadge.NONE,
-                            statusMessage = "Fotoğrafınız ve ilişkili tüm sanal giydirme türevleri kalıcı olarak silindi.",
+                            statusMessage = strings.get(R.string.photo_msg_deleted_with_derivatives),
                         )
                     }
                 }
                 is ApiResult.Failure -> {
                     _uiState.update {
-                        it.copy(isLoading = false, errorMessage = result.error.message)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
                     }
                 }
             }

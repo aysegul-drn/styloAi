@@ -1,14 +1,18 @@
 import base64
 import json
+import time
 from pathlib import Path
 from typing import Protocol
 
 import httpx
 from pydantic import ValidationError
 
+from app.core.circuit_breaker import CircuitBreakerOpenError, get_circuit_breaker
 from app.core.config import settings
 from app.core.errors import AppError
+from app.core.http_client import get_http_client
 from app.schemas.product import ParsedProductPayload
+from app.services.cost_telemetry import get_cost_telemetry_service
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 
@@ -55,7 +59,19 @@ class OpenAICompatibleProductExtractor:
         self._model = model
 
     async def _call_chat_json(self, messages: list[dict[str, object]]) -> str:
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        breaker = get_circuit_breaker("vision_llm")
+        try:
+            await breaker.before_call()
+        except CircuitBreakerOpenError as exc:
+            raise AppError(
+                code="AI_PROVIDER_TEMPORARILY_UNAVAILABLE",
+                message="Ürün çözümleme yapay zekâ servisi geçici olarak kullanılamıyor.",
+                status_code=503,
+            ) from exc
+
+        started = time.monotonic()
+        client = get_http_client()
+        try:
             response = await client.post(
                 "https://api.openai.com/v1/chat/completions",
                 headers={
@@ -68,6 +84,22 @@ class OpenAICompatibleProductExtractor:
                     "response_format": {"type": "json_object"},
                     "messages": messages,
                 },
+                timeout=15.0,
+            )
+        except (httpx.TimeoutException, httpx.NetworkError) as exc:
+            await breaker.record_failure()
+            raise AppError(
+                code="AI_EXTRACTION_FAILED",
+                message="Ürün çözümleme servisi şu anda yanıt veremiyor.",
+                status_code=502,
+            ) from exc
+
+        if response.status_code >= 500 or response.status_code == 429:
+            await breaker.record_failure()
+            raise AppError(
+                code="AI_EXTRACTION_FAILED",
+                message="Ürün çözümleme servisi şu anda yanıt veremiyor.",
+                status_code=502,
             )
         if response.status_code >= 400:
             raise AppError(
@@ -75,7 +107,18 @@ class OpenAICompatibleProductExtractor:
                 message="Ürün çözümleme servisi şu anda yanıt veremiyor.",
                 status_code=502,
             )
+
+        await breaker.record_success()
         data = response.json()
+        usage = data.get("usage") or {}
+        await get_cost_telemetry_service().record_usage(
+            provider="vision_llm",
+            operation="product_extract",
+            duration_ms=(time.monotonic() - started) * 1000.0,
+            cache_hit=False,
+            input_tokens=int(usage.get("prompt_tokens", 0)),
+            output_tokens=int(usage.get("completion_tokens", 0)),
+        )
         return str(data["choices"][0]["message"]["content"])
 
     async def _validate_with_single_retry(

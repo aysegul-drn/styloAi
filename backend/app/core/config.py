@@ -28,11 +28,18 @@ class Settings(BaseSettings):
 
     jwt_secret_key: str = "dev-only-jwt-secret-change-in-env-min-32-bytes"
     jwt_algorithm: str = "HS256"
+    jwt_active_kid: str = "k1"
+    jwt_previous_keys: str = ""
     access_token_expire_minutes: int = 30
     refresh_token_expire_days: int = 30
 
     phone_encryption_key: str = ""
+    phone_encryption_legacy_keys: str = ""
     pii_hmac_secret: str = "dev-only-pii-hmac-secret-change-in-env-32b"
+
+    max_json_body_bytes: int = 262_144
+    kvkk_support_email: str = "kvkk@styloai.app"
+    kvkk_data_controller_name: str = "StyloAI Teknoloji A.Ş."
 
     cors_allowed_origins: str = "http://localhost:3000,http://localhost:8000"
     sms_provider: str = "console"
@@ -86,6 +93,38 @@ class Settings(BaseSettings):
     tryon_output_max_skin_ratio: float = 0.65
     garment_image_max_bytes: int = 10 * 1024 * 1024
     garment_image_max_dimension: int = 1024
+
+    # F11-3: Database, Redis & HTTP connection pool tuning
+    db_pool_size: int = 20
+    db_max_overflow: int = 10
+    db_pool_recycle_seconds: int = 1800
+    db_pool_timeout_seconds: int = 10
+    redis_max_connections: int = 50
+    redis_socket_timeout_seconds: float = 2.0
+    redis_socket_connect_timeout_seconds: float = 2.0
+    http_client_max_connections: int = 100
+    http_client_max_keepalive_connections: int = 20
+    http_client_keepalive_expiry_seconds: float = 30.0
+
+    # F11-4: Circuit breaker thresholds
+    circuit_breaker_failure_threshold: int = 5
+    circuit_breaker_recovery_timeout_seconds: float = 30.0
+    circuit_breaker_half_open_max_calls: int = 2
+
+    # F11-5: Worker resilience, zombie reaper & DLQ
+    enable_tryon_reaper: bool = False
+    tryon_reaper_stale_seconds: int = 120
+    tryon_reaper_interval_seconds: int = 30
+    worker_heartbeat_ttl_seconds: int = 60
+
+    # F11-7 & F11-8: Cost telemetry & automatic budget guard
+    daily_ai_budget_usd: float = 25.0
+    monthly_ai_budget_usd: float = 500.0
+    budget_alert_webhook_url: str = ""
+    budget_alert_email: str = ""
+    ai_llm_input_cost_per_1m_usd: float = 0.15
+    ai_llm_output_cost_per_1m_usd: float = 0.60
+    vton_unit_cost_usd: float = 0.075
     product_image_extra_domains: str = (
         "dsmcdn.com,cdn.dsmcdn.com,mncdn.com,hepsiburada.net,productimages.hepsiburada.net,"
         "static.zara.net,st.mngbcn.com,lp2.hm.com,img-lcwaikiki.mncdn.com,koton.com"

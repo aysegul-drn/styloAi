@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -26,9 +25,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.styloai.app.R
+import com.styloai.app.ui.components.StyloEmptyState
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.StyloLoadingSkeleton
+import com.styloai.app.ui.components.minTouchTarget
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,31 +73,42 @@ fun ProductConfirmScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Ürün Çözümleme ve Onay",
+                    text = stringResource(R.string.product_title),
                     style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f),
                 )
-                OutlinedButton(onClick = onNavigateBack) {
-                    Text("Geri")
+                OutlinedButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.minTouchTarget(),
+                ) {
+                    Text(stringResource(R.string.action_back))
                 }
             }
 
             OutlinedTextField(
                 value = state.linkInput,
                 onValueChange = onLinkChange,
-                label = { Text("Ürün Bağlantısı (HTTPS)") },
+                label = { Text(stringResource(R.string.product_label_https_link)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Button(
                     onClick = onParseLink,
                     enabled = !state.isLoading,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minTouchTarget(),
                 ) {
-                    Text("Linki Çözümle")
+                    Text(stringResource(R.string.product_btn_parse_link))
                 }
                 OutlinedButton(
                     onClick = {
@@ -100,33 +117,24 @@ fun ProductConfirmScreen(
                         )
                     },
                     enabled = !state.isLoading,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minTouchTarget(),
                 ) {
-                    Text("Ekran Görüntüsü Seç")
+                    Text(stringResource(R.string.product_btn_pick_screenshot))
                 }
             }
 
             if (state.isLoading) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
+                StyloLoadingSkeleton(rowCount = 4)
             }
 
             state.errorMessage?.let { msg ->
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                    ),
-                ) {
-                    Text(
-                        text = msg,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                    )
-                }
+                StyloErrorCard(
+                    message = msg,
+                    requestId = state.errorRequestId,
+                    onRetry = if (state.linkInput.isNotBlank()) onParseLink else null,
+                )
             }
 
             state.infoMessage?.let { msg ->
@@ -143,30 +151,48 @@ fun ProductConfirmScreen(
                 }
             }
 
+            if (!state.isLoading && state.product == null && state.errorMessage == null) {
+                StyloEmptyState(
+                    title = stringResource(R.string.product_empty_title),
+                    description = stringResource(R.string.product_empty_body),
+                    primaryActionLabel = stringResource(R.string.product_btn_pick_screenshot),
+                    onPrimaryAction = {
+                        photoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                )
+            }
+
             state.product?.let { product ->
                 Text(
-                    text = "Güven skoru: ${(product.confidence * 100).toInt()}% • Kaynak: ${product.source}",
+                    text = stringResource(
+                        R.string.product_confidence_and_source,
+                        (product.confidence * 100).toInt(),
+                        product.source,
+                    ),
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 OutlinedTextField(
                     value = state.form.title,
                     onValueChange = { v -> onUpdateForm { it.copy(title = v) } },
-                    label = { Text("Ürün Başlığı") },
+                    label = { Text(stringResource(R.string.product_label_title)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
                 OutlinedTextField(
                     value = state.form.brand,
                     onValueChange = { v -> onUpdateForm { it.copy(brand = v) } },
-                    label = { Text("Marka") },
+                    label = { Text(stringResource(R.string.product_label_brand)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
                 OutlinedTextField(
                     value = state.form.category,
                     onValueChange = { v -> onUpdateForm { it.copy(category = v) } },
-                    label = { Text("Kategori (ör. elbise, gomlek, pantolon)") },
+                    label = { Text(stringResource(R.string.product_label_category)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -174,35 +200,53 @@ fun ProductConfirmScreen(
                     OutlinedTextField(
                         value = state.form.fabricName,
                         onValueChange = { v -> onUpdateForm { it.copy(fabricName = v) } },
-                        label = { Text("Ana Kumaş (ör. Pamuk)") },
+                        label = { Text(stringResource(R.string.product_label_primary_fabric)) },
                         modifier = Modifier.weight(2f),
                     )
                     OutlinedTextField(
                         value = state.form.fabricPct,
                         onValueChange = { v -> onUpdateForm { it.copy(fabricPct = v) } },
-                        label = { Text("%") },
+                        label = { Text(stringResource(R.string.product_label_percent)) },
                         modifier = Modifier.weight(1f),
                     )
                 }
 
-                Text(text = "Kalıp (Fit)", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = stringResource(R.string.product_label_fit),
+                    style = MaterialTheme.typography.labelLarge,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("slim" to "Slim", "regular" to "Regular", "oversize" to "Oversize").forEach { (value, label) ->
+                    val fits = listOf(
+                        "slim" to stringResource(R.string.product_fit_slim),
+                        "regular" to stringResource(R.string.product_fit_regular),
+                        "oversize" to stringResource(R.string.product_fit_oversize),
+                    )
+                    fits.forEach { (value, label) ->
                         FilterChip(
                             selected = state.form.fit == value,
                             onClick = { onUpdateForm { it.copy(fit = value) } },
                             label = { Text(label) },
+                            modifier = Modifier.minTouchTarget(),
                         )
                     }
                 }
 
-                Text(text = "Esneklik", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = stringResource(R.string.product_label_stretch),
+                    style = MaterialTheme.typography.labelLarge,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("none" to "Yok", "low" to "Az", "high" to "Yüksek").forEach { (value, label) ->
+                    val stretches = listOf(
+                        "none" to stringResource(R.string.product_stretch_none),
+                        "low" to stringResource(R.string.product_stretch_low),
+                        "high" to stringResource(R.string.product_stretch_high),
+                    )
+                    stretches.forEach { (value, label) ->
                         FilterChip(
                             selected = state.form.stretch == value,
                             onClick = { onUpdateForm { it.copy(stretch = value) } },
                             label = { Text(label) },
+                            modifier = Modifier.minTouchTarget(),
                         )
                     }
                 }
@@ -211,16 +255,26 @@ fun ProductConfirmScreen(
                 Button(
                     onClick = onConfirmSave,
                     enabled = !state.isSaving,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minTouchTarget(),
                 ) {
-                    Text(if (state.isSaving) "Kaydediliyor..." else "Ürünü Onayla ve Kaydet")
+                    Text(
+                        if (state.isSaving) {
+                            stringResource(R.string.action_saving)
+                        } else {
+                            stringResource(R.string.product_btn_confirm_save)
+                        },
+                    )
                 }
 
                 OutlinedButton(
                     onClick = { onOpenFitReport(product.id) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minTouchTarget(),
                 ) {
-                    Text("Beden Uyum Raporunu Gör")
+                    Text(stringResource(R.string.product_btn_view_fit_report))
                 }
             }
         }

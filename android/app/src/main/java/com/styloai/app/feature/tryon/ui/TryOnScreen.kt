@@ -17,6 +17,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -63,26 +66,36 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.styloai.app.R
+import com.styloai.app.core.image.StyloImageCacheKeys
 import com.styloai.app.feature.tryon.background.TryOnBackgroundWorker
 import com.styloai.app.feature.tryon.background.TryOnNotificationHelper
 import com.styloai.app.feature.tryon.data.TryOnReportReason
 import com.styloai.app.feature.tryon.data.TryOnStates
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.minTouchTarget
+import com.styloai.app.ui.security.SecureScreenEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-private val STYLE_AND_CARE_TIPS_TR = listOf(
-    "Doğal pamuklu ve keten kumaşlar ilk yıkamada hafif çekebilir; beden raporundaki çekme uyarısına göz atın.",
-    "Katmanlı kombinlerde üst parça ile alt parça arasında doku kontrastı derinlik kazandırır.",
-    "Üst bedeniniz ile alt bedeniniz farklıysa, elbise yerine ayrı parça kombinler daha rahat uyum sunar.",
-    "Yünlü ve triko parçaları asmak yerine katlayarak saklamak omuz formunu uzun süre korur.",
-    "Kumaşın esneme oranı (elastan) hareket özgürlüğünü artırır; dar kalıplarda bu detayı dikkate alın.",
+private val STYLE_AND_CARE_TIP_RES_IDS = listOf(
+    R.string.tryon_tip_1,
+    R.string.tryon_tip_2,
+    R.string.tryon_tip_3,
+    R.string.tryon_tip_4,
+    R.string.tryon_tip_5,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,12 +118,20 @@ fun TryOnScreen(
     onNavigateToFitReport: (String) -> Unit,
     onNavigateBack: () -> Unit,
 ) {
+    // F12-8: Prevent Recents thumbnail leak and unauthorized screen capture on biometric Magic Mirror screen
+    SecureScreenEffect(enabled = true)
+
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var overflowExpanded by remember { mutableStateOf(false) }
     var isSharingOrSaving by remember { mutableStateOf(false) }
+
+    val msgNotifyEnabled = stringResource(R.string.tryon_snack_notify_enabled)
+    val msgNotifyDenied = stringResource(R.string.tryon_snack_notify_denied)
+    val msgSavedGallery = stringResource(R.string.tryon_snack_saved_gallery)
+    val msgUnknownError = stringResource(R.string.err_unknown)
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -120,13 +141,7 @@ fun TryOnScreen(
             TryOnBackgroundWorker.enqueue(context, jobId, state.productId.ifBlank { productId })
         }
         scope.launch {
-            snackbarHostState.showSnackbar(
-                if (granted) {
-                    "Hazır olduğunda bildirim alacaksınız."
-                } else {
-                    "Bildirim izni verilmedi; geri döndüğünüzde sonucu kontrol edeceğiz."
-                },
-            )
+            snackbarHostState.showSnackbar(if (granted) msgNotifyEnabled else msgNotifyDenied)
         }
     }
 
@@ -134,7 +149,6 @@ fun TryOnScreen(
         onInitialize(productId, existingJobId)
     }
 
-    // Automatically enqueue background worker if user leaves the app while a job is active
     DisposableEffect(lifecycleOwner, state.jobId, state.phase, state.productId) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP &&
@@ -161,32 +175,47 @@ fun TryOnScreen(
         }
     }
 
+    val moreMenuCd = stringResource(R.string.tryon_menu_more_cd)
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text(
-                            text = "Sihirli Kabin",
+                            text = stringResource(R.string.tryon_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Günlük kalan hak: ${state.remainingDailyQuota}/${state.dailyQuotaLimit}",
+                            text = pluralStringResource(
+                                R.plurals.tryon_remaining_daily_quota,
+                                state.remainingDailyQuota,
+                                state.remainingDailyQuota,
+                                state.dailyQuotaLimit,
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 navigationIcon = {
-                    TextButton(onClick = onNavigateBack) {
-                        Text("Geri")
+                    TextButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.minTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.action_back))
                     }
                 },
                 actions = {
                     if (state.phase == TryOnPhase.DONE && !state.jobId.isNullOrBlank()) {
                         Box {
-                            TextButton(onClick = { overflowExpanded = true }) {
+                            TextButton(
+                                onClick = { overflowExpanded = true },
+                                modifier = Modifier
+                                    .minTouchTarget()
+                                    .semantics { contentDescription = moreMenuCd },
+                            ) {
                                 Text("⋮", style = MaterialTheme.typography.titleLarge)
                             }
                             DropdownMenu(
@@ -194,11 +223,12 @@ fun TryOnScreen(
                                 onDismissRequest = { overflowExpanded = false },
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Sonuç Hatalı / Uygunsuz Bildir") },
+                                    text = { Text(stringResource(R.string.tryon_menu_report_issue)) },
                                     onClick = {
                                         overflowExpanded = false
                                         onOpenReportSheet()
                                     },
+                                    modifier = Modifier.minTouchTarget(),
                                 )
                             }
                         }
@@ -233,7 +263,7 @@ fun TryOnScreen(
                                 productId = state.productId.ifBlank { productId },
                             )
                             scope.launch {
-                                snackbarHostState.showSnackbar("Hazır olduğunda bildirim alacaksınız.")
+                                snackbarHostState.showSnackbar(msgNotifyEnabled)
                             }
                         }
                     },
@@ -252,13 +282,15 @@ fun TryOnScreen(
                         scope.launch {
                             val res = TryOnShareHelper.saveToGallery(context, httpClient, url, jobId)
                             isSharingOrSaving = false
-                            snackbarHostState.showSnackbar(
-                                if (res.isSuccess) {
-                                    "Filigranlı görünüm galeriye kaydedildi."
-                                } else {
-                                    "Kaydedilemedi: ${res.exceptionOrNull()?.localizedMessage ?: "Bilinmeyen hata"}"
-                                },
-                            )
+                            val message = if (res.isSuccess) {
+                                msgSavedGallery
+                            } else {
+                                context.getString(
+                                    R.string.tryon_snack_save_failed,
+                                    res.exceptionOrNull()?.localizedMessage ?: msgUnknownError,
+                                )
+                            }
+                            snackbarHostState.showSnackbar(message)
                         }
                     },
                     onShareClick = {
@@ -272,7 +304,10 @@ fun TryOnScreen(
                                 TryOnShareHelper.launchImageShareSheet(context, contentUri)
                             }.onFailure { err ->
                                 snackbarHostState.showSnackbar(
-                                    "Paylaşılamadı: ${err.localizedMessage ?: "Bilinmeyen hata"}",
+                                    context.getString(
+                                        R.string.tryon_snack_share_failed,
+                                        err.localizedMessage ?: msgUnknownError,
+                                    ),
                                 )
                             }
                         }
@@ -286,10 +321,11 @@ fun TryOnScreen(
                     isCancelled = state.phase == TryOnPhase.CANCELLED,
                     messageTr = state.errorMessageTr
                         ?: if (state.phase == TryOnPhase.CANCELLED) {
-                            "Sanal kabin denemesi iptal edildi."
+                            stringResource(R.string.tryon_err_cancelled_default)
                         } else {
-                            "Sanal giydirme tamamlanamadı."
+                            stringResource(R.string.tryon_err_failed_default)
                         },
+                    requestId = state.errorRequestId,
                     quotaRefunded = state.quotaRefunded,
                     onRetry = onRetry,
                     onBack = onNavigateBack,
@@ -301,28 +337,30 @@ fun TryOnScreen(
     if (state.showConsentDialog) {
         AlertDialog(
             onDismissRequest = onDismissConsentDialog,
-            title = { Text("KVKK Açık Rıza Onayı") },
-            text = {
-                Text(
-                    "Sanal kabin özelliği için tam boy fotoğrafınızın işlenmesini ve " +
-                        "yurt dışındaki güvenli yapay zekâ sunucularına geçici olarak aktarılmasını " +
-                        "onaylamanız gerekiyor. Onayınızı istediğiniz an Ayarlar'dan geri alabilirsiniz.",
-                )
-            },
+            title = { Text(stringResource(R.string.tryon_consent_dialog_title)) },
+            text = { Text(stringResource(R.string.tryon_consent_dialog_body)) },
             confirmButton = {
                 Button(
                     onClick = onGrantConsents,
                     enabled = !state.isConsentSubmitting,
+                    modifier = Modifier.minTouchTarget(),
                 ) {
-                    Text(if (state.isConsentSubmitting) "Kaydediliyor..." else "Onayla ve Devam Et")
+                    Text(
+                        if (state.isConsentSubmitting) {
+                            stringResource(R.string.action_saving)
+                        } else {
+                            stringResource(R.string.tryon_btn_approve_and_continue)
+                        },
+                    )
                 }
             },
             dismissButton = {
                 TextButton(
                     onClick = onDismissConsentDialog,
                     enabled = !state.isConsentSubmitting,
+                    modifier = Modifier.minTouchTarget(),
                 ) {
-                    Text("Vazgeç")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -337,6 +375,7 @@ fun TryOnScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TryOnWaitingContent(
     state: TryOnUiState,
@@ -347,12 +386,15 @@ private fun TryOnWaitingContent(
     LaunchedEffect(Unit) {
         while (true) {
             delay(6_000L)
-            tipIndex = (tipIndex + 1) % STYLE_AND_CARE_TIPS_TR.size
+            tipIndex = (tipIndex + 1) % STYLE_AND_CARE_TIP_RES_IDS.size
         }
     }
 
     val totalSteps = (TryOnStates.ACTIVE_STEPS.size - 1).coerceAtLeast(1)
     val progress = ((state.stageStepIndex + 1).toFloat() / totalSteps.toFloat()).coerceIn(0.12f, 0.96f)
+    val stageText = state.stageLabelTr.ifBlank {
+        stringResource(TryOnStates.labelRes(state.stage))
+    }
 
     Column(
         modifier = Modifier
@@ -370,7 +412,7 @@ private fun TryOnWaitingContent(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = state.stageLabelTr,
+            text = stageText,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
@@ -405,18 +447,18 @@ private fun TryOnWaitingContent(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "Stil ve Bakım İpucu",
+                    text = stringResource(R.string.tryon_tip_header),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 AnimatedContent(
-                    targetState = STYLE_AND_CARE_TIPS_TR[tipIndex],
+                    targetState = STYLE_AND_CARE_TIP_RES_IDS[tipIndex],
                     label = "style_tip_rotation",
-                ) { tipText ->
+                ) { tipRes ->
                     Text(
-                        text = tipText,
+                        text = stringResource(tipRes),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -425,22 +467,33 @@ private fun TryOnWaitingContent(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
                 onClick = onCancel,
                 enabled = !state.isCancelling,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .minTouchTarget(),
             ) {
-                Text(if (state.isCancelling) "İptal ediliyor..." else "İptal Et")
+                Text(
+                    if (state.isCancelling) {
+                        stringResource(R.string.tryon_btn_cancelling)
+                    } else {
+                        stringResource(R.string.tryon_btn_cancel_job)
+                    },
+                )
             }
             Button(
                 onClick = onNotifyWhenReady,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .minTouchTarget(),
             ) {
-                Text("Hazır Olunca Bildir")
+                Text(stringResource(R.string.tryon_btn_notify_when_ready))
             }
         }
     }
@@ -458,6 +511,7 @@ private fun ShimmerSilhouetteCard(modifier: Modifier = Modifier) {
         ),
         label = "shimmer_shift",
     )
+    val shimmerCd = stringResource(R.string.cd_tryon_shimmer_card)
 
     val shimmerBrush = Brush.linearGradient(
         colors = listOf(
@@ -473,7 +527,8 @@ private fun ShimmerSilhouetteCard(modifier: Modifier = Modifier) {
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
             .background(Color(0xFF1F1D2B))
-            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(24.dp)),
+            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(24.dp))
+            .semantics(mergeDescendants = true) { contentDescription = shimmerCd },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -488,21 +543,24 @@ private fun ShimmerSilhouetteCard(modifier: Modifier = Modifier) {
             CircularProgressIndicator(color = Color.White.copy(alpha = 0.9f))
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Görünümünüz hazırlanıyor",
+                text = stringResource(R.string.tryon_shimmer_title),
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Bu işlem genellikle 10–25 saniye sürer",
-                color = Color.White.copy(alpha = 0.7f),
+                text = stringResource(R.string.tryon_shimmer_eta),
+                color = Color.White.copy(alpha = 0.8f),
                 style = MaterialTheme.typography.labelSmall,
+                textAlign = TextAlign.Center,
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TryOnResultContent(
     state: TryOnUiState,
@@ -512,6 +570,11 @@ private fun TryOnResultContent(
     onShareClick: () -> Unit,
     onAddToWardrobeClick: () -> Unit,
 ) {
+    val beforeStableKey = StyloImageCacheKeys.bodyPhotoCacheKey(
+        objectKey = state.originalPhotoObjectKey,
+        presignedUrl = state.originalPhotoUrl,
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -519,28 +582,32 @@ private fun TryOnResultContent(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // F8-6: Recommended size badge linking to Fit Report
         state.fitBadge?.let { badge ->
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenFitReport),
+                    .minTouchTarget()
+                    .clickable(role = Role.Button, onClick = onOpenFitReport),
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = "Önerilen Beden: ${badge.recommendedSize} • %${badge.score} Uyum",
+                        text = stringResource(
+                            R.string.tryon_fit_badge_summary,
+                            badge.recommendedSize,
+                            badge.score,
+                        ),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "Rapor Detayı ›",
+                        text = stringResource(R.string.tryon_fit_badge_detail_cta),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -549,10 +616,11 @@ private fun TryOnResultContent(
             Spacer(modifier = Modifier.height(10.dp))
         }
 
-        // F8-5: Magic Mirror Before/After slider
         BeforeAfterSlider(
             beforeImageUrl = state.originalPhotoUrl,
             afterImageUrl = state.resultImageUrl,
+            beforeStableCacheKey = beforeStableKey,
+            tryOnJobId = state.jobId,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f),
@@ -560,14 +628,15 @@ private fun TryOnResultContent(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // F8-6: Honesty / AI disclaimer banner
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
             Text(
-                text = state.disclaimerTr,
+                text = state.disclaimerTr.ifBlank {
+                    stringResource(R.string.tryon_default_disclaimer)
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -577,24 +646,34 @@ private fun TryOnResultContent(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // F8-7: Save, Share (FileProvider, no URL leaks), and Wardrobe shortcut
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(
                 onClick = onSaveClick,
                 enabled = !isBusy && !state.resultImageUrl.isNullOrBlank(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .minTouchTarget(),
             ) {
-                Text("Kaydet")
+                Text(stringResource(R.string.action_save))
             }
             Button(
                 onClick = onShareClick,
                 enabled = !isBusy && !state.resultImageUrl.isNullOrBlank(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .minTouchTarget(),
             ) {
-                Text(if (isBusy) "Hazırlanıyor..." else "Paylaş")
+                Text(
+                    if (isBusy) {
+                        stringResource(R.string.action_preparing)
+                    } else {
+                        stringResource(R.string.action_share)
+                    },
+                )
             }
         }
 
@@ -602,17 +681,21 @@ private fun TryOnResultContent(
 
         OutlinedButton(
             onClick = onAddToWardrobeClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .minTouchTarget(),
         ) {
-            Text("Gardıroba Ekle")
+            Text(stringResource(R.string.fit_btn_add_to_wardrobe))
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TryOnStatusErrorContent(
     isCancelled: Boolean,
     messageTr: String,
+    requestId: String?,
     quotaRefunded: Boolean,
     onRetry: () -> Unit,
     onBack: () -> Unit,
@@ -620,29 +703,37 @@ private fun TryOnStatusErrorContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = if (isCancelled) "Deneme İptal Edildi" else "Bir Sorun Oluştu",
+            text = if (isCancelled) {
+                stringResource(R.string.tryon_error_cancelled_title)
+            } else {
+                stringResource(R.string.tryon_error_failed_title)
+            },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = messageTr,
-            style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        StyloErrorCard(
+            message = messageTr,
+            requestId = requestId,
+            onRetry = onRetry,
+        )
+
         if (quotaRefunded) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.secondaryContainer,
             ) {
                 Text(
-                    text = "Günlük hakkınız hesabınıza iade edildi",
+                    text = stringResource(R.string.tryon_quota_refunded_badge),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -650,12 +741,21 @@ private fun TryOnStatusErrorContent(
             }
         }
         Spacer(modifier = Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onBack) {
-                Text("Rapora Dön")
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier.minTouchTarget(),
+            ) {
+                Text(stringResource(R.string.tryon_btn_back_to_report))
             }
-            Button(onClick = onRetry) {
-                Text("Tekrar Dene")
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.minTouchTarget(),
+            ) {
+                Text(stringResource(R.string.action_retry))
             }
         }
     }
@@ -675,16 +775,17 @@ private fun ReportTryOnBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Text(
-                text = "Yapay Zekâ Sonucunu Bildir",
+                text = stringResource(R.string.tryon_report_sheet_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Bildiriminiz kişisel veri içermez; kalite ve güvenlik kontrolü için kullanılır.",
+                text = stringResource(R.string.tryon_report_sheet_subtitle),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -694,17 +795,22 @@ private fun ReportTryOnBottomSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { selectedReason = reason }
+                        .minTouchTarget()
+                        .selectable(
+                            selected = selectedReason == reason,
+                            role = Role.RadioButton,
+                            onClick = { selectedReason = reason },
+                        )
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(
                         selected = selectedReason == reason,
-                        onClick = { selectedReason = reason },
+                        onClick = null,
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = reason.labelTr,
+                        text = stringResource(reason.labelRes),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -715,7 +821,7 @@ private fun ReportTryOnBottomSheet(
             OutlinedTextField(
                 value = note,
                 onValueChange = { if (it.length <= 300) note = it },
-                label = { Text("Ek açıklama (isteğe bağlı)") },
+                label = { Text(stringResource(R.string.tryon_report_note_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 3,
             )
@@ -725,9 +831,17 @@ private fun ReportTryOnBottomSheet(
             Button(
                 onClick = { onSubmit(selectedReason, note.ifBlank { null }) },
                 enabled = !isSubmitting,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minTouchTarget(),
             ) {
-                Text(if (isSubmitting) "Gönderiliyor..." else "Bildirimi Gönder")
+                Text(
+                    if (isSubmitting) {
+                        stringResource(R.string.tryon_btn_submitting_report)
+                    } else {
+                        stringResource(R.string.tryon_btn_submit_report)
+                    },
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))

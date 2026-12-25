@@ -21,4 +21,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "StyloAI"
-include(":app")
+include(":app", ":baselineprofile")

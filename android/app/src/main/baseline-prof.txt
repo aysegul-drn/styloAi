@@ -1,0 +1,35 @@
+# StyloAI Baseline Profile (F12-6)
+# Critical user journeys:
+# 1. Cold startup & session check (StyloApplication, MainActivity, StyloTheme, StyloNavHost)
+# 2. Digital Wardrobe scrolling & swipe cards (WardrobeScreen, WardrobeViewModel, WardrobeRepository)
+# 3. Magic Mirror Before/After comparison slider (TryOnScreen, BeforeAfterSlider, StyloImageCacheKeys)
+# 4. Fit Report score ring & regional bars (FitReportScreen, FitReportViewModel)
+
+Lcom/styloai/app/StyloApplication;
+HSPLcom/styloai/app/StyloApplication;-><init>()V
+HSPLcom/styloai/app/StyloApplication;->onCreate()V
+HSPLcom/styloai/app/StyloApplication;->newImageLoader()Lcoil/ImageLoader;
+Lcom/styloai/app/MainActivity;
+HSPLcom/styloai/app/MainActivity;-><init>()V
+HSPLcom/styloai/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
+Lcom/styloai/app/core/telemetry/ColdStartTracker;
+HSPLcom/styloai/app/core/telemetry/ColdStartTracker;->markProcessStart(J)V
+HSPLcom/styloai/app/core/telemetry/ColdStartTracker;->markFirstFrameDrawn(J)Ljava/lang/Long;
+Lcom/styloai/app/core/security/EncryptedPrefsTokenStorage;
+HSPLcom/styloai/app/core/security/EncryptedPrefsTokenStorage;->getAccessToken()Ljava/lang/String;
+Lcom/styloai/app/ui/theme/SharedPrefsThemePreferenceStorage;
+Lcom/styloai/app/ui/theme/ThemeKt;
+Lcom/styloai/app/ui/navigation/StyloNavHostKt;
+Lcom/styloai/app/core/image/StyloImageCacheKeys;
+HSPLcom/styloai/app/core/image/StyloImageCacheKeys;->productCacheKey(Ljava/lang/String;)Ljava/lang/String;
+HSPLcom/styloai/app/core/image/StyloImageCacheKeys;->tryOnResultCacheKey(Ljava/lang/String;)Ljava/lang/String;
+HSPLcom/styloai/app/core/image/StyloImageCacheKeys;->bodyPhotoCacheKey(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+HSPLcom/styloai/app/core/image/StyloImageCacheKeys;->buildStableImageRequest(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Lcoil/request/ImageRequest;
+Lcom/styloai/app/feature/wardrobe/ui/WardrobeScreenKt;
+Lcom/styloai/app/feature/wardrobe/ui/WardrobeViewModel;
+Lcom/styloai/app/feature/wardrobe/data/WardrobeRepository;
+Lcom/styloai/app/feature/tryon/ui/TryOnScreenKt;
+Lcom/styloai/app/feature/tryon/ui/BeforeAfterSliderKt;
+Lcom/styloai/app/feature/tryon/ui/TryOnViewModel;
+Lcom/styloai/app/feature/fit/ui/FitReportScreenKt;
+Lcom/styloai/app/feature/fit/ui/FitReportViewModel;

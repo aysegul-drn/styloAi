@@ -19,6 +19,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,15 +58,25 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.styloai.app.R
+import com.styloai.app.core.image.StyloImageCacheKeys
 import com.styloai.app.feature.profile.data.BodyProfileRepository
+import com.styloai.app.ui.components.StyloEmptyState
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.minTouchTarget
+import com.styloai.app.ui.security.SecureScreenEffect
 import java.io.ByteArrayOutputStream
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BodyPhotoScreen(
     state: BodyProfileUiState,
@@ -77,15 +89,20 @@ fun BodyPhotoScreen(
     onOpenSettingsForConsent: () -> Unit,
     onNavigateBack: () -> Unit,
 ) {
+    // F12-8: Prevent Recents thumbnail leak and unauthorized screen capture on biometric photo screen
+    SecureScreenEffect(enabled = true)
+
     val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var localPickerError by remember { mutableStateOf<String?>(null) }
+
+    val errFileUnreadable = stringResource(R.string.photo_err_file_unreadable_or_too_large)
+    val errCameraPermission = stringResource(R.string.photo_err_camera_permission_needed)
 
     LaunchedEffect(Unit) {
         onLoad()
     }
 
-    // Permission-free Android Photo Picker (requires zero storage permissions)
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri: Uri? ->
@@ -95,7 +112,7 @@ fun BodyPhotoScreen(
                 localPickerError = null
                 onStagePhoto(readResult.first, readResult.second, "gallery_selection.jpg")
             } else {
-                localPickerError = "Seçilen fotoğraf okunamadı veya 10 MB sınırını aşıyor."
+                localPickerError = errFileUnreadable
             }
         }
     }
@@ -107,20 +124,15 @@ fun BodyPhotoScreen(
             localPickerError = null
             onOpenCameraGuide(true)
         } else {
-            localPickerError = "Kamera rehberini kullanmak için kamera izni gereklidir; dilerseniz galeriden seçebilirsiniz."
+            localPickerError = errCameraPermission
         }
     }
 
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Fotoğrafı Kalıcı Olarak Sil") },
-            text = {
-                Text(
-                    "Tam boy fotoğrafınız, önbellek kayıtları ve üretilmiş tüm sanal giydirme " +
-                        "(VTON) sonuçları özel depolamadan kalıcı olarak silinecektir.",
-                )
-            },
+            title = { Text(stringResource(R.string.photo_dialog_delete_title)) },
+            text = { Text(stringResource(R.string.photo_dialog_delete_body)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -129,14 +141,19 @@ fun BodyPhotoScreen(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
                     ),
+                    modifier = Modifier.minTouchTarget(),
                 ) {
-                    Text("Evet, Sil")
+                    Text(stringResource(R.string.photo_btn_confirm_delete))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Vazgeç")
+                TextButton(
+                    onClick = { showDeleteConfirm = false },
+                    modifier = Modifier.minTouchTarget(),
+                ) {
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
         )
@@ -171,20 +188,30 @@ fun BodyPhotoScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onNavigateBack) {
-                        Text("Geri")
+                    TextButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.minTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.action_back))
                     }
                     Text(
-                        text = "Tam Boy Fotoğraf",
+                        text = stringResource(R.string.photo_title),
                         style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
                     )
-                    Spacer(modifier = Modifier.padding(8.dp))
                 }
 
-                // F2-9: Status indicator
                 AssistChip(
                     onClick = {},
-                    label = { Text("Durum: ${state.photoBadge.labelTr}") },
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.photo_status_chip,
+                                stringResource(state.photoBadge.labelRes),
+                            ),
+                        )
+                    },
+                    modifier = Modifier.minTouchTarget(),
                 )
 
                 if (state.photoBadge == PhotoLifecycleBadge.CONSENT_REQUIRED) {
@@ -196,18 +223,20 @@ fun BodyPhotoScreen(
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
-                                text = "Fotoğraf yükleyebilmek için KVKK Açık Rıza (Fotoğraf İşleme) onayınız gereklidir.",
+                                text = stringResource(R.string.photo_consent_required_banner),
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
                             Spacer(modifier = Modifier.height(8.dp))
-                            Button(onClick = onOpenSettingsForConsent) {
-                                Text("Ayarlar'dan Rıza Ver")
+                            Button(
+                                onClick = onOpenSettingsForConsent,
+                                modifier = Modifier.minTouchTarget(),
+                            ) {
+                                Text(stringResource(R.string.photo_btn_grant_consent_in_settings))
                             }
                         }
                     }
                 }
 
-                // F2-8: Pre-upload preview + explicit purpose disclosure text
                 val pending = state.pendingPhoto
                 if (pending != null) {
                     PendingPhotoPreviewCard(
@@ -217,16 +246,24 @@ fun BodyPhotoScreen(
                         onCancel = onCancelPendingPhoto,
                     )
                 } else if (state.photoStatus?.hasPhoto == true) {
-                    // F2-9: Current photo management (view, replace, delete)
+                    val photoStatus = state.photoStatus
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            state.photoStatus.presignedUrl?.let { signedUrl ->
+                            photoStatus.presignedUrl?.let { signedUrl ->
+                                val stableKey = StyloImageCacheKeys.bodyPhotoCacheKey(
+                                    objectKey = photoStatus.objectKey,
+                                    presignedUrl = signedUrl,
+                                )
                                 AsyncImage(
-                                    model = signedUrl,
-                                    contentDescription = "Kayıtlı tam boy fotoğraf",
+                                    model = StyloImageCacheKeys.buildStableImageRequest(
+                                        context = context,
+                                        imageUrl = signedUrl,
+                                        stableKey = stableKey,
+                                    ),
+                                    contentDescription = stringResource(R.string.photo_cd_saved_full_body),
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -234,12 +271,17 @@ fun BodyPhotoScreen(
                                 )
                             }
                             Text(
-                                text = "Çözünürlük: ${state.photoStatus.width ?: "-"} x ${state.photoStatus.height ?: "-"} px · EXIF temizlenmiş & şifreli",
+                                text = stringResource(
+                                    R.string.photo_resolution_encrypted_meta,
+                                    (photoStatus.width ?: "-").toString(),
+                                    (photoStatus.height ?: "-").toString(),
+                                ),
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 OutlinedButton(
                                     onClick = {
@@ -249,10 +291,12 @@ fun BodyPhotoScreen(
                                             ),
                                         )
                                     },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minTouchTarget(),
                                     enabled = !state.isLoading,
                                 ) {
-                                    Text("Değiştir (Galeri)")
+                                    Text(stringResource(R.string.photo_btn_replace_gallery))
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -266,10 +310,12 @@ fun BodyPhotoScreen(
                                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                         }
                                     },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minTouchTarget(),
                                     enabled = !state.isLoading,
                                 ) {
-                                    Text("Değiştir (Kamera)")
+                                    Text(stringResource(R.string.photo_btn_replace_camera))
                                 }
                             }
                             Button(
@@ -277,67 +323,53 @@ fun BodyPhotoScreen(
                                 enabled = !state.isLoading,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError,
                                 ),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minTouchTarget(),
                             ) {
-                                Text("Fotoğrafı ve Türevlerini Sil")
+                                Text(stringResource(R.string.photo_btn_delete_all))
                             }
                         }
                     }
                 } else if (state.photoBadge != PhotoLifecycleBadge.CONSENT_REQUIRED) {
-                    // Empty state: choose CameraX with posture guide or permission-free Photo Picker
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                text = "Duruş İpuçları",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = "• Tek başınıza, aydınlık bir ortamda ve düz arka plan önünde durun.\n" +
-                                    "• Başınızdan ayak bileklerinize kadar tam boy kadrajda olun.\n" +
-                                    "• Kollarınızı vücudunuzun iki yanında doğal biçimde serbest bırakın.",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Button(
-                                onClick = {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.CAMERA,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (granted) {
-                                        onOpenCameraGuide(true)
-                                    } else {
-                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Kamera ve Duruş Rehberi ile Çek")
+                    StyloEmptyState(
+                        title = stringResource(R.string.photo_tips_title),
+                        description = stringResource(R.string.photo_tips_body),
+                        primaryActionLabel = stringResource(R.string.photo_btn_capture_with_guide),
+                        onPrimaryAction = {
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.CAMERA,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (granted) {
+                                onOpenCameraGuide(true)
+                            } else {
+                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                             }
-                            OutlinedButton(
-                                onClick = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(
-                                            ActivityResultContracts.PickVisualMedia.ImageOnly,
-                                        ),
-                                    )
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Galeriden Seç (Photo Picker)")
-                            }
-                        }
+                        },
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.photo_btn_pick_gallery))
                     }
                 }
 
                 (localPickerError ?: state.errorMessage)?.let { err ->
-                    Text(
-                        text = err,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyMedium,
+                    StyloErrorCard(
+                        message = err,
+                        requestId = if (localPickerError == null) state.errorRequestId else null,
                     )
                 }
 
@@ -353,6 +385,7 @@ fun BodyPhotoScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PendingPhotoPreviewCard(
     pending: PendingPhotoSelection,
@@ -375,13 +408,13 @@ private fun PendingPhotoPreviewCard(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Yükleme Öncesi Önizleme",
+                text = stringResource(R.string.photo_preview_title),
                 style = MaterialTheme.typography.titleMedium,
             )
             if (previewBitmap != null) {
                 Image(
                     bitmap = previewBitmap,
-                    contentDescription = "Yüklenecek fotoğraf önizlemesi",
+                    contentDescription = stringResource(R.string.photo_cd_pending_preview),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -389,28 +422,38 @@ private fun PendingPhotoPreviewCard(
                 )
             }
             Text(
-                text = "Bu fotoğraf yalnızca tam boy duruş kontrolü, beden/kalıp analizi ve " +
-                    "sanal giydirme (VTON) amacıyla işlenecektir. EXIF/konum bilgileri otomatik " +
-                    "temizlenir, özel depolamada şifrelenir ve istediğiniz an silebilirsiniz.",
+                text = stringResource(R.string.photo_preview_privacy_disclosure),
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
                     onClick = onCancel,
                     enabled = !isUploading,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minTouchTarget(),
                 ) {
-                    Text("Vazgeç")
+                    Text(stringResource(R.string.action_cancel))
                 }
                 Button(
                     onClick = onConfirmUpload,
                     enabled = !isUploading,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minTouchTarget(),
                 ) {
-                    Text(if (isUploading) "Yükleniyor..." else "Onayla ve Yükle")
+                    Text(
+                        if (isUploading) {
+                            stringResource(R.string.photo_btn_uploading)
+                        } else {
+                            stringResource(R.string.photo_btn_confirm_upload)
+                        },
+                    )
                 }
             }
         }
@@ -433,6 +476,11 @@ private fun CameraXPostureGuideCaptureView(
             .build()
     }
 
+    val errCameraInit = stringResource(R.string.photo_err_camera_init_failed)
+    val errCapturedUnreadable = stringResource(R.string.photo_err_captured_unreadable)
+    val errCaptureFailed = stringResource(R.string.photo_err_capture_failed)
+    val overlayCd = stringResource(R.string.cd_photo_camera_posture_overlay)
+
     DisposableEffect(lifecycleOwner) {
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
         val executor = ContextCompat.getMainExecutor(context)
@@ -451,7 +499,7 @@ private fun CameraXPostureGuideCaptureView(
                         imageCapture,
                     )
                 }.onFailure {
-                    onCaptureError("Kamera başlatılamadı. Lütfen galeriden fotoğraf seçin.")
+                    onCaptureError(errCameraInit)
                 }
             },
             executor,
@@ -467,8 +515,11 @@ private fun CameraXPostureGuideCaptureView(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Full-body posture silhouette overlay guide
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = overlayCd },
+        ) {
             val cx = size.width * 0.5f
             val topY = size.height * 0.10f
             val bottomY = size.height * 0.84f
@@ -476,7 +527,6 @@ private fun CameraXPostureGuideCaptureView(
             val guideColor = Color.White.copy(alpha = 0.85f)
             val dash = PathEffect.dashPathEffect(floatArrayOf(18f, 12f), 0f)
 
-            // Frame boundary
             drawRoundRect(
                 color = guideColor.copy(alpha = 0.45f),
                 topLeft = Offset(size.width * 0.16f, topY - 16f),
@@ -484,7 +534,6 @@ private fun CameraXPostureGuideCaptureView(
                 cornerRadius = CornerRadius(28f, 28f),
                 style = Stroke(width = 3f, pathEffect = dash),
             )
-            // Head guide circle
             val headR = spanH * 0.07f
             drawCircle(
                 color = guideColor,
@@ -492,7 +541,6 @@ private fun CameraXPostureGuideCaptureView(
                 center = Offset(cx, topY + headR),
                 style = Stroke(width = 4f),
             )
-            // Torso & shoulder guide
             val torsoTop = topY + headR * 2.3f
             val torsoW = spanH * 0.24f
             val torsoH = spanH * 0.36f
@@ -503,7 +551,6 @@ private fun CameraXPostureGuideCaptureView(
                 cornerRadius = CornerRadius(26f, 26f),
                 style = Stroke(width = 4f, pathEffect = dash),
             )
-            // Leg guide lines to ankle baseline
             val legTop = torsoTop + torsoH
             drawLine(
                 color = guideColor,
@@ -530,7 +577,7 @@ private fun CameraXPostureGuideCaptureView(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = "Başınızı üst halkaya, ayak bileklerinizi alt çizgiye hizalayın",
+                text = stringResource(R.string.photo_camera_guide_instruction),
                 color = Color.White,
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -540,9 +587,11 @@ private fun CameraXPostureGuideCaptureView(
             ) {
                 OutlinedButton(
                     onClick = onCancel,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minTouchTarget(),
                 ) {
-                    Text("Kapat")
+                    Text(stringResource(R.string.action_close))
                 }
                 Button(
                     onClick = {
@@ -558,20 +607,22 @@ private fun CameraXPostureGuideCaptureView(
                                     if (bytes != null && bytes.isNotEmpty()) {
                                         onPhotoCaptured(bytes)
                                     } else {
-                                        onCaptureError("Çekilen fotoğraf okunamadı.")
+                                        onCaptureError(errCapturedUnreadable)
                                     }
                                 }
 
                                 override fun onError(exc: ImageCaptureException) {
                                     tempFile.delete()
-                                    onCaptureError("Fotoğraf çekilemedi, lütfen tekrar deneyin.")
+                                    onCaptureError(errCaptureFailed)
                                 }
                             },
                         )
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .minTouchTarget(),
                 ) {
-                    Text("Fotoğraf Çek")
+                    Text(stringResource(R.string.photo_btn_take_picture))
                 }
             }
         }

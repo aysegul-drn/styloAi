@@ -19,6 +19,7 @@ from app.ai_engine.tryon.base import (
     TryOnSubmission,
     get_tryon_provider,
 )
+from app.core.circuit_breaker import get_circuit_breaker
 from app.core.config import settings
 from app.core.errors import AppError
 from app.db.session import AsyncSessionLocal
@@ -26,6 +27,7 @@ from app.models.body import BodyPhoto
 from app.models.product import Product
 from app.models.tryon import TryOnJob
 from app.schemas.tryon import GarmentCategory, TryOnJobState
+from app.services.cost_telemetry import get_cost_telemetry_service
 from app.services.storage import (
     ObjectStorage,
     generate_vton_result_object_key,
@@ -42,6 +44,7 @@ from app.services.tryon.garment_preprocessor import (
     load_and_preprocess_garment,
 )
 from app.services.tryon.postprocessor import postprocess_and_watermark_tryon_output
+from app.services.tryon.reaper import record_dead_letter_job
 from app.services.tryon.state_machine import (
     InvalidTryOnTransitionError,
     is_terminal_state,
@@ -138,9 +141,16 @@ async def execute_tryon_job(
     job_meta_created_at: list[datetime] = []
 
     async def _settle_refund(reason: str) -> None:
-        if not job_meta_user_id:
-            return
         async with session_maker() as session:
+            if not job_meta_user_id:
+                job = (
+                    await session.execute(select(TryOnJob).where(TryOnJob.id == job_id))
+                ).scalar_one_or_none()
+                if job is None:
+                    return
+                job_meta_user_id.append(job.user_id)
+                job_meta_provider_name[0] = job.provider_name
+                job_meta_created_at.append(job.created_at)
             await settle_job_quota_refund(
                 session,
                 quota_service=q_svc,
@@ -356,10 +366,20 @@ async def execute_tryon_job(
         )
         if done_job is None:
             await obj_storage.delete_object(result_key)
+        else:
+            await get_circuit_breaker("vton").record_success()
+            await get_cost_telemetry_service().record_usage(
+                provider=vton_provider.provider_name,
+                operation="vton_generate",
+                duration_ms=float(elapsed_ms),
+                cache_hit=False,
+                vton_credits=max(1, provider_result.cost_units),
+            )
 
     try:
         await asyncio.wait_for(_pipeline(), timeout=cfg.hard_timeout_seconds)
     except TimeoutError:
+        await get_circuit_breaker("vton").record_failure()
         if tracked_provider_job_id:
             with suppress(Exception):
                 await vton_provider.cancel_tryon(tracked_provider_job_id[0])
@@ -380,19 +400,29 @@ async def execute_tryon_job(
                 await vton_provider.cancel_tryon(tracked_provider_job_id[0])
         raise
     except (AppError, TryOnProviderTransientError, TryOnProviderPermanentError) as exc:
+        if isinstance(exc, TryOnProviderTransientError):
+            await get_circuit_breaker("vton").record_failure()
         elapsed_ms = int((time.monotonic() - started_at) * 1000)
         err_code = str(getattr(exc, "code", "TRYON_FAILED"))
-        if (
-            await _advance(
-                "failed",
-                provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
-                error_code=err_code,
-                duration_ms=elapsed_ms,
-            )
-            is None
-        ):
+        failed_job = await _advance(
+            "failed",
+            provider_job_id=tracked_provider_job_id[0] if tracked_provider_job_id else None,
+            error_code=err_code,
+            duration_ms=elapsed_ms,
+        )
+        if failed_job is None:
             await _settle_refund(err_code)
+        elif isinstance(exc, TryOnProviderPermanentError):
+            async with session_maker() as dlq_session:
+                await record_dead_letter_job(
+                    dlq_session,
+                    job=failed_job,
+                    error_code=err_code,
+                    failure_reason=str(exc)[:300],
+                )
+                await dlq_session.commit()
     except Exception:
+        await get_circuit_breaker("vton").record_failure()
         elapsed_ms = int((time.monotonic() - started_at) * 1000)
         if (
             await _advance(

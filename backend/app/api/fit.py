@@ -24,6 +24,7 @@ from app.schemas.fit import (
     RegionFitDetail,
 )
 from app.schemas.product import FabricComponent, ParsedProductPayload, SizeChartEntry
+from app.services.cost_telemetry import get_cost_telemetry_service
 from app.services.fit.fit_engine import FitResult, evaluate_fit
 from app.services.fit.report_cache import (
     FIT_REPORT_CACHE_TTL_SECONDS,
@@ -219,6 +220,12 @@ async def create_or_get_fit_report(
     cached = await cache.get(cache_key)
     if cached is not None:
         cached["cache_hit"] = True
+        await get_cost_telemetry_service().record_usage(
+            provider="fit_llm",
+            operation="fit_report_cache",
+            cache_hit=True,
+            explicit_cost_usd=0.0,
+        )
         return FitReportResponse.model_validate(cached)
 
     existing_report = (

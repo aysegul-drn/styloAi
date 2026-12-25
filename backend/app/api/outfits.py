@@ -1,10 +1,12 @@
-"""F9-5: POST /api/v1/outfits/recommend endpoint."""
+"""F9-5 & F10-3: Outfit recommendation and saved outfit endpoints."""
 
 import hashlib
 import json
+import uuid
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,13 +19,19 @@ from app.core.errors import AppError
 from app.db.session import get_db_session
 from app.models.auth import User
 from app.models.product import Product
+from app.models.wardrobe import SavedOutfit, WardrobeItem
 from app.schemas.outfit import (
     PRICE_DISPLAY_TR,
+    OutfitOccasion,
     OutfitRecommendRequest,
     OutfitRecommendResponse,
     OutfitSuggestionCard,
+    SavedOutfitCreateRequest,
+    SavedOutfitListResponse,
+    SavedOutfitResponse,
 )
 from app.schemas.product import FabricComponent, ParsedProductPayload
+from app.services.cost_telemetry import get_cost_telemetry_service
 from app.services.fit.categories import normalize_category
 from app.services.outfits.color_harmony import build_color_harmony_plan
 from app.services.outfits.marketplaces import build_marketplace_links
@@ -130,6 +138,12 @@ async def recommend_outfits(
         cached = await cache.get(resolved_hash, payload.occasion)
         if cached is not None:
             cached["cache_hit"] = True
+            await get_cost_telemetry_service().record_usage(
+                provider="outfit_llm",
+                operation="outfit_recommend_cache",
+                cache_hit=True,
+                explicit_cost_usd=0.0,
+            )
             return OutfitRecommendResponse.model_validate(cached)
 
     anchor_category, _ = normalize_category(product_payload.category, title=product_payload.title)
@@ -210,3 +224,131 @@ async def recommend_outfits(
         )
 
     return response
+
+
+def _to_saved_outfit_response(
+    saved: SavedOutfit,
+    anchor_item: WardrobeItem | None,
+) -> SavedOutfitResponse:
+    anchor_title: str | None = None
+    anchor_cat: str | None = None
+    if anchor_item is not None:
+        raw_title = (anchor_item.product_snapshot_json or {}).get("title")
+        anchor_title = str(raw_title) if raw_title else None
+        anchor_cat = anchor_item.category_group
+
+    return SavedOutfitResponse(
+        id=str(saved.id),
+        title=saved.title,
+        anchor_wardrobe_item_id=str(saved.anchor_wardrobe_item_id),
+        anchor_title=anchor_title,
+        anchor_category_group=anchor_cat,  # type: ignore[arg-type]
+        suggestions=[
+            OutfitSuggestionCard.model_validate(card)
+            for card in (saved.suggestions_snapshot_json or [])
+        ],
+        occasion=saved.occasion,  # type: ignore[arg-type]
+        is_favorite=saved.is_favorite,
+        created_at=saved.created_at,
+    )
+
+
+@router.post(
+    "/saved",
+    response_model=SavedOutfitResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_saved_outfit(
+    payload: SavedOutfitCreateRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> SavedOutfitResponse:
+    anchor_item = (
+        await session.execute(
+            select(WardrobeItem).where(
+                WardrobeItem.id == payload.anchor_wardrobe_item_id,
+                WardrobeItem.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if anchor_item is None:
+        raise AppError(
+            code="WARDROBE_ITEM_NOT_FOUND",
+            message="Kombinin bağlanacağı gardırop öğesi bulunamadı.",
+            status_code=404,
+        )
+
+    cleaned_title = payload.title.strip()
+    if not cleaned_title:
+        raise AppError(
+            code="VALIDATION_ERROR",
+            message="Kombin başlığı boş bırakılamaz.",
+            status_code=422,
+        )
+
+    saved = SavedOutfit(
+        user_id=current_user.id,
+        title=cleaned_title,
+        anchor_wardrobe_item_id=anchor_item.id,
+        suggestions_snapshot_json=[s.model_dump(mode="json") for s in payload.suggestions],
+        occasion=payload.occasion,
+        is_favorite=payload.is_favorite,
+        created_at=datetime.now(UTC),
+    )
+    session.add(saved)
+    await session.commit()
+    await session.refresh(saved)
+    return _to_saved_outfit_response(saved, anchor_item)
+
+
+@router.get("/saved", response_model=SavedOutfitListResponse)
+async def list_saved_outfits(
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    occasion: Annotated[OutfitOccasion | None, Query()] = None,
+    is_favorite: Annotated[bool | None, Query()] = None,
+) -> SavedOutfitListResponse:
+    conditions: list[Any] = [SavedOutfit.user_id == current_user.id]
+    if occasion is not None:
+        conditions.append(SavedOutfit.occasion == occasion)
+    if is_favorite is not None:
+        conditions.append(SavedOutfit.is_favorite.is_(is_favorite))
+
+    rows = (
+        await session.execute(
+            select(SavedOutfit, WardrobeItem)
+            .outerjoin(WardrobeItem, WardrobeItem.id == SavedOutfit.anchor_wardrobe_item_id)
+            .where(*conditions)
+            .order_by(SavedOutfit.created_at.desc(), SavedOutfit.id.desc())
+        )
+    ).all()
+
+    return SavedOutfitListResponse(
+        items=[_to_saved_outfit_response(saved, anchor) for saved, anchor in rows]
+    )
+
+
+@router.delete("/saved/{outfit_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_saved_outfit(
+    outfit_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    saved = (
+        await session.execute(
+            select(SavedOutfit).where(
+                SavedOutfit.id == outfit_id,
+                SavedOutfit.user_id == current_user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if saved is None:
+        raise AppError(
+            code="SAVED_OUTFIT_NOT_FOUND",
+            message="Kayıtlı kombin bulunamadı.",
+            status_code=404,
+        )
+
+    await session.delete(saved)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -3,6 +3,8 @@ package com.styloai.app.feature.profile.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,12 +36,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.styloai.app.R
 import com.styloai.app.feature.profile.domain.LengthUnit
 import com.styloai.app.feature.profile.domain.MeasurementFormInputs
 import com.styloai.app.feature.profile.domain.MeasurementGuidePoint
+import com.styloai.app.ui.components.StyloErrorCard
+import com.styloai.app.ui.components.minTouchTarget
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MeasurementStepperScreen(
     state: BodyProfileUiState,
@@ -57,11 +66,17 @@ fun MeasurementStepperScreen(
         onLoad()
     }
 
-    val unitLabel = state.form.unit.displayTr
+    val unitLabel = stringResource(state.form.unit.labelRes)
+    val weightUnitLabel = stringResource(R.string.unit_kg)
     val stepTitles = listOf(
-        "1. Adım: Boy ve Kilo",
-        "2. Adım: Göğüs, Bel ve Omuz",
-        "3. Adım: Kalça ve İç Bacak",
+        stringResource(R.string.profile_step_1_title),
+        stringResource(R.string.profile_step_2_title),
+        stringResource(R.string.profile_step_3_title),
+    )
+    val stepProgressCd = stringResource(
+        R.string.cd_profile_step_progress,
+        state.currentStep + 1,
+        state.totalSteps,
     )
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -73,35 +88,44 @@ fun MeasurementStepperScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TextButton(onClick = onNavigateBack) {
-                    Text("Geri")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.minTouchTarget(),
+                    ) {
+                        Text(stringResource(R.string.action_back))
+                    }
+                    Text(
+                        text = stringResource(R.string.profile_title),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
                 }
-                Text(
-                    text = "Ölçü Profili",
-                    style = MaterialTheme.typography.titleLarge,
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = state.form.unit == LengthUnit.CM,
                         onClick = { onSelectUnit(LengthUnit.CM) },
-                        label = { Text("cm") },
+                        label = { Text(stringResource(R.string.unit_cm)) },
+                        modifier = Modifier.minTouchTarget(),
                     )
                     FilterChip(
                         selected = state.form.unit == LengthUnit.INCH,
                         onClick = { onSelectUnit(LengthUnit.INCH) },
-                        label = { Text("inç") },
+                        label = { Text(stringResource(R.string.unit_inch)) },
+                        modifier = Modifier.minTouchTarget(),
                     )
                 }
             }
 
             LinearProgressIndicator(
                 progress = { (state.currentStep + 1).toFloat() / state.totalSteps.toFloat() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = stepProgressCd },
             )
 
             Text(
@@ -119,16 +143,20 @@ fun MeasurementStepperScreen(
                     MeasurementNumberField(
                         value = state.form.heightInput,
                         onValueChange = { v -> onUpdateForm { it.copy(heightInput = v) } },
-                        label = "Boy ($unitLabel) *",
-                        supportingHint = if (state.form.unit == LengthUnit.CM) "120 - 230 cm" else "47.2 - 90.6 inç",
+                        label = stringResource(R.string.profile_field_height_required, unitLabel),
+                        supportingHint = if (state.form.unit == LengthUnit.CM) {
+                            stringResource(R.string.profile_hint_height_cm)
+                        } else {
+                            stringResource(R.string.profile_hint_height_inch)
+                        },
                         errorText = state.fieldErrors["height"],
                         onFocused = { onFocusGuidePoint(MeasurementGuidePoint.HEIGHT) },
                     )
                     MeasurementNumberField(
                         value = state.form.weightKgInput,
                         onValueChange = { v -> onUpdateForm { it.copy(weightKgInput = v) } },
-                        label = "Kilo (kg) *",
-                        supportingHint = "30 - 250 kg",
+                        label = stringResource(R.string.profile_field_weight_required, weightUnitLabel),
+                        supportingHint = stringResource(R.string.profile_hint_weight_kg),
                         errorText = state.fieldErrors["weight"],
                         onFocused = { onFocusGuidePoint(MeasurementGuidePoint.HEIGHT) },
                     )
@@ -138,24 +166,24 @@ fun MeasurementStepperScreen(
                     MeasurementNumberField(
                         value = state.form.chestInput,
                         onValueChange = { v -> onUpdateForm { it.copy(chestInput = v) } },
-                        label = "Göğüs Çevresi ($unitLabel) *",
-                        supportingHint = "Göğsün en dolgun noktasından çevre ölçüsü",
+                        label = stringResource(R.string.profile_field_chest_required, unitLabel),
+                        supportingHint = stringResource(R.string.profile_hint_chest),
                         errorText = state.fieldErrors["chest"],
                         onFocused = { onFocusGuidePoint(MeasurementGuidePoint.CHEST) },
                     )
                     MeasurementNumberField(
                         value = state.form.waistInput,
                         onValueChange = { v -> onUpdateForm { it.copy(waistInput = v) } },
-                        label = "Bel Çevresi ($unitLabel) *",
-                        supportingHint = "Belin en ince noktasından çevre ölçüsü",
+                        label = stringResource(R.string.profile_field_waist_required, unitLabel),
+                        supportingHint = stringResource(R.string.profile_hint_waist),
                         errorText = state.fieldErrors["waist"],
                         onFocused = { onFocusGuidePoint(MeasurementGuidePoint.WAIST) },
                     )
                     MeasurementNumberField(
                         value = state.form.shoulderInput,
                         onValueChange = { v -> onUpdateForm { it.copy(shoulderInput = v) } },
-                        label = "Omuz Genişliği ($unitLabel) (İsteğe bağlı)",
-                        supportingHint = "İki omuz ucu arası düz mesafe",
+                        label = stringResource(R.string.profile_field_shoulder_optional, unitLabel),
+                        supportingHint = stringResource(R.string.profile_hint_shoulder),
                         errorText = state.fieldErrors["shoulder"],
                         onFocused = { onFocusGuidePoint(MeasurementGuidePoint.SHOULDER) },
                     )
@@ -165,16 +193,16 @@ fun MeasurementStepperScreen(
                     MeasurementNumberField(
                         value = state.form.hipInput,
                         onValueChange = { v -> onUpdateForm { it.copy(hipInput = v) } },
-                        label = "Kalça Çevresi ($unitLabel) *",
-                        supportingHint = "Kalçanın en geniş noktasından çevre ölçüsü",
+                        label = stringResource(R.string.profile_field_hip_required, unitLabel),
+                        supportingHint = stringResource(R.string.profile_hint_hip),
                         errorText = state.fieldErrors["hip"],
                         onFocused = { onFocusGuidePoint(MeasurementGuidePoint.HIP) },
                     )
                     MeasurementNumberField(
                         value = state.form.inseamInput,
                         onValueChange = { v -> onUpdateForm { it.copy(inseamInput = v) } },
-                        label = "İç Bacak Boyu ($unitLabel) (İsteğe bağlı)",
-                        supportingHint = "Kasık noktasından ayak bileğine iç bacak mesafesi",
+                        label = stringResource(R.string.profile_field_inseam_optional, unitLabel),
+                        supportingHint = stringResource(R.string.profile_hint_inseam),
                         errorText = state.fieldErrors["inseam"],
                         onFocused = { onFocusGuidePoint(MeasurementGuidePoint.INSEAM) },
                     )
@@ -182,10 +210,10 @@ fun MeasurementStepperScreen(
             }
 
             state.errorMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
+                StyloErrorCard(
+                    message = msg,
+                    requestId = state.errorRequestId,
+                    onRetry = onLoad,
                 )
             }
 
@@ -206,45 +234,65 @@ fun MeasurementStepperScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "Hesaplanan Vücut Tipi: ${saved.bodyShapeLabelTr}",
+                            text = stringResource(
+                                R.string.profile_calculated_body_shape,
+                                saved.bodyShapeLabelTr,
+                            ),
                             style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        OutlinedButton(onClick = onNavigateToPhoto) {
-                            Text("Tam Boy Fotoğraf Adımına Geç")
+                        OutlinedButton(
+                            onClick = onNavigateToPhoto,
+                            modifier = Modifier.minTouchTarget(),
+                        ) {
+                            Text(stringResource(R.string.profile_btn_go_to_photo))
                         }
                     }
                 }
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (state.currentStep > 0) {
                     OutlinedButton(
                         onClick = onPreviousStep,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minTouchTarget(),
                         enabled = !state.isLoading,
                     ) {
-                        Text("Önceki Adım")
+                        Text(stringResource(R.string.profile_btn_prev_step))
                     }
                 }
                 if (state.currentStep < state.totalSteps - 1) {
                     Button(
                         onClick = onNextStep,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minTouchTarget(),
                         enabled = !state.isLoading,
                     ) {
-                        Text("Devam Et")
+                        Text(stringResource(R.string.action_continue))
                     }
                 } else {
                     Button(
                         onClick = onSubmit,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minTouchTarget(),
                         enabled = !state.isLoading,
                     ) {
-                        Text(if (state.isLoading) "Kaydediliyor..." else "Ölçüleri Kaydet")
+                        Text(
+                            if (state.isLoading) {
+                                stringResource(R.string.action_saving)
+                            } else {
+                                stringResource(R.string.profile_btn_save_measurements)
+                            },
+                        )
                     }
                 }
             }
@@ -289,19 +337,29 @@ private fun MeasurementSilhouetteGuideCard(
     val highlightColor = MaterialTheme.colorScheme.primary
     val guideMuted = MaterialTheme.colorScheme.outlineVariant
 
+    val pointLabel = stringResource(focusedPoint.labelRes)
     val guideInstruction = when (focusedPoint) {
-        MeasurementGuidePoint.HEIGHT -> "Boy: Ayakkabısız, sırtınız düz duvara yaslıyken tepe-taban mesafesi."
-        MeasurementGuidePoint.SHOULDER -> "Omuz: Sırt üstünden sol ve sağ omuz kemik uçları arasındaki genişlik."
-        MeasurementGuidePoint.CHEST -> "Göğüs: Mezurayı yere paralel tutarak göğsün en geniş çevresi."
-        MeasurementGuidePoint.WAIST -> "Bel: Göbek deliğinin hemen üstündeki doğal bel oyuğu çevresi."
-        MeasurementGuidePoint.HIP -> "Kalça: Ayaklar birleşikken kalçanın en belirgin noktasından çevre."
-        MeasurementGuidePoint.INSEAM -> "İç Bacak: İç uyluk üst noktasından iç ayak bileği kemiğine dik mesafe."
+        MeasurementGuidePoint.HEIGHT -> stringResource(R.string.profile_guide_height_desc)
+        MeasurementGuidePoint.SHOULDER -> stringResource(R.string.profile_guide_shoulder_desc)
+        MeasurementGuidePoint.CHEST -> stringResource(R.string.profile_guide_chest_desc)
+        MeasurementGuidePoint.WAIST -> stringResource(R.string.profile_guide_waist_desc)
+        MeasurementGuidePoint.HIP -> stringResource(R.string.profile_guide_hip_desc)
+        MeasurementGuidePoint.INSEAM -> stringResource(R.string.profile_guide_inseam_desc)
     }
+    val silhouetteCd = stringResource(
+        R.string.cd_profile_silhouette_guide,
+        pointLabel,
+        guideInstruction,
+    )
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = silhouetteCd
+            },
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         ),
     ) {
         Column(
@@ -311,7 +369,7 @@ private fun MeasurementSilhouetteGuideCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = "Görsel Ölçü Rehberi: ${focusedPoint.labelTr}",
+                text = stringResource(R.string.profile_guide_header, pointLabel),
                 style = MaterialTheme.typography.labelLarge,
                 color = highlightColor,
             )
@@ -327,7 +385,6 @@ private fun MeasurementSilhouetteGuideCard(
                 val h = bottomY - topY
                 val dashed = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
 
-                // Head
                 val headRadius = h * 0.075f
                 drawCircle(
                     color = silhouetteStroke,
@@ -335,7 +392,6 @@ private fun MeasurementSilhouetteGuideCard(
                     center = Offset(cx, topY + headRadius),
                     style = Stroke(width = 3.5f),
                 )
-                // Torso outline
                 val torsoTop = topY + headRadius * 2.3f
                 val torsoWidth = h * 0.24f
                 val torsoHeight = h * 0.36f
@@ -346,7 +402,6 @@ private fun MeasurementSilhouetteGuideCard(
                     cornerRadius = CornerRadius(22f, 22f),
                     style = Stroke(width = 3.5f),
                 )
-                // Legs outline
                 val legTop = torsoTop + torsoHeight
                 val legHeight = bottomY - legTop
                 val legWidth = torsoWidth * 0.36f
@@ -382,7 +437,6 @@ private fun MeasurementSilhouetteGuideCard(
                     }
                 }
 
-                // Height vertical line (left of silhouette)
                 val heightX = cx - torsoWidth * 0.95f
                 val heightActive = focusedPoint == MeasurementGuidePoint.HEIGHT
                 drawLine(
@@ -397,13 +451,11 @@ private fun MeasurementSilhouetteGuideCard(
                     drawCircle(highlightColor, radius = 7f, center = Offset(heightX, bottomY))
                 }
 
-                // Shoulder, Chest, Waist, Hip horizontal markers
                 drawHorizontalMarker(torsoTop + torsoHeight * 0.08f, focusedPoint == MeasurementGuidePoint.SHOULDER)
                 drawHorizontalMarker(torsoTop + torsoHeight * 0.32f, focusedPoint == MeasurementGuidePoint.CHEST)
                 drawHorizontalMarker(torsoTop + torsoHeight * 0.62f, focusedPoint == MeasurementGuidePoint.WAIST)
                 drawHorizontalMarker(torsoTop + torsoHeight * 0.92f, focusedPoint == MeasurementGuidePoint.HIP)
 
-                // Inseam vertical line
                 val inseamActive = focusedPoint == MeasurementGuidePoint.INSEAM
                 drawLine(
                     color = if (inseamActive) highlightColor else guideMuted,
@@ -420,6 +472,7 @@ private fun MeasurementSilhouetteGuideCard(
             Text(
                 text = guideInstruction,
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

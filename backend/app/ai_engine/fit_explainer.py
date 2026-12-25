@@ -1,14 +1,18 @@
-"""F5-3: LLM fit explanation synthesizer with 4s timeout, schema check, and tone guard."""
+"""F5-3: LLM fit explanation synthesizer with 4s timeout, circuit breaker, and fallback."""
 
 import json
+import time
 from typing import Any, Literal, Protocol
 
 import httpx
 from pydantic import ValidationError
 
 from app.ai_engine.client import load_prompt
+from app.core.circuit_breaker import CircuitBreakerOpenError, get_circuit_breaker
 from app.core.config import settings
+from app.core.http_client import get_http_client
 from app.schemas.fit import FitExplanation
+from app.services.cost_telemetry import get_cost_telemetry_service
 from app.services.fit.fallback_formatter import build_fallback_explanation
 from app.services.fit.fit_engine import FitResult
 from app.services.fit.tone_guard import is_explanation_tone_safe
@@ -51,29 +55,38 @@ class OpenAICompatibleFitExplanationClient:
 
     async def synthesize(self, summary_payload: dict[str, Any]) -> FitExplanation:
         prompt = load_prompt(f"{FIT_PROMPT_VERSION}.md")
-        async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
-            response = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self._model,
-                    "temperature": 0.2,
-                    "response_format": {"type": "json_object"},
-                    "messages": [
-                        {"role": "system", "content": prompt},
-                        {
-                            "role": "user",
-                            "content": json.dumps(summary_payload, ensure_ascii=False),
-                        },
-                    ],
-                },
-            )
+        client = get_http_client()
+        response = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": self._model,
+                "temperature": 0.2,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {
+                        "role": "user",
+                        "content": json.dumps(summary_payload, ensure_ascii=False),
+                    },
+                ],
+            },
+            timeout=self._timeout_seconds,
+        )
         response.raise_for_status()
-        raw_content = response.json()["choices"][0]["message"]["content"]
+        body = response.json()
+        raw_content = body["choices"][0]["message"]["content"]
         parsed = json.loads(raw_content)
+        usage = body.get("usage") or {}
+        await get_cost_telemetry_service().record_usage(
+            provider="fit_llm",
+            operation="fit_explanation",
+            input_tokens=int(usage.get("prompt_tokens", 0)),
+            output_tokens=int(usage.get("completion_tokens", 0)),
+        )
         return FitExplanation.model_validate(parsed)
 
 
@@ -87,11 +100,23 @@ class FitExplanationService:
         self, fit_result: FitResult
     ) -> tuple[FitExplanation, Literal["llm", "fallback"], str]:
         if self._llm_client is not None:
+            breaker = get_circuit_breaker("fit_llm")
             summary = build_engine_summary_payload(fit_result)
+            started = time.monotonic()
             try:
+                await breaker.before_call()
                 explanation = await self._llm_client.synthesize(summary)
+                await breaker.record_success()
                 if is_explanation_tone_safe(explanation):
+                    await get_cost_telemetry_service().record_usage(
+                        provider="fit_llm",
+                        operation="fit_explanation_total",
+                        duration_ms=(time.monotonic() - started) * 1000.0,
+                        cache_hit=False,
+                    )
                     return explanation, "llm", FIT_PROMPT_VERSION
+            except CircuitBreakerOpenError:
+                pass
             except (
                 httpx.HTTPError,
                 TimeoutError,
@@ -101,7 +126,7 @@ class FitExplanationService:
                 TypeError,
                 ValueError,
             ):
-                pass
+                await breaker.record_failure()
         return build_fallback_explanation(fit_result), "fallback", FIT_PROMPT_VERSION
 
 

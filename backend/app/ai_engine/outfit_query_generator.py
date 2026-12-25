@@ -1,14 +1,18 @@
-"""F9-3: LLM Turkish marketplace search query & rationale generator with deterministic fallback."""
+"""F9-3: LLM Turkish marketplace search query & rationale generator with circuit breaker."""
 
 import json
+import time
 from typing import Any, Literal, Protocol
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 from app.ai_engine.client import load_prompt
+from app.core.circuit_breaker import CircuitBreakerOpenError, get_circuit_breaker
 from app.core.config import settings
+from app.core.http_client import get_http_client
 from app.schemas.outfit import OutfitOccasion, OutfitSeason, OutfitSlot
+from app.services.cost_telemetry import get_cost_telemetry_service
 from app.services.outfits.color_harmony import SlotColorRecommendation
 from app.services.outfits.outfit_rules import SlotRule
 
@@ -50,25 +54,34 @@ class OpenAICompatibleOutfitQueryClient:
 
     async def generate_queries(self, payload: dict[str, Any]) -> GeneratedOutfitQueries:
         prompt = load_prompt(f"{OUTFIT_PROMPT_VERSION}.md")
-        async with httpx.AsyncClient(timeout=self._timeout_seconds) as client:
-            response = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self._model,
-                    "temperature": 0.3,
-                    "response_format": {"type": "json_object"},
-                    "messages": [
-                        {"role": "system", "content": prompt},
-                        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
-                    ],
-                },
-            )
+        client = get_http_client()
+        response = await client.post(
+            "https://api.openai.com/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": self._model,
+                "temperature": 0.3,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+                ],
+            },
+            timeout=self._timeout_seconds,
+        )
         response.raise_for_status()
-        raw_content = response.json()["choices"][0]["message"]["content"]
+        body = response.json()
+        raw_content = body["choices"][0]["message"]["content"]
+        usage = body.get("usage") or {}
+        await get_cost_telemetry_service().record_usage(
+            provider="outfit_llm",
+            operation="outfit_query",
+            input_tokens=int(usage.get("prompt_tokens", 0)),
+            output_tokens=int(usage.get("completion_tokens", 0)),
+        )
         return GeneratedOutfitQueries.model_validate(json.loads(raw_content))
 
 
@@ -146,14 +159,18 @@ class OutfitQueryService:
     ) -> tuple[dict[OutfitSlot, GeneratedSlotQuery], Literal["llm", "fallback"]]:
         expected_slots = {rule.slot for rule in slot_rules}
         if self._llm_client is not None:
+            breaker = get_circuit_breaker("outfit_llm")
             payload = build_outfit_llm_payload(
                 anchor_summary=anchor_summary,
                 slot_rules=slot_rules,
                 color_recs=color_recs,
                 occasion=occasion,
             )
+            started = time.monotonic()
             try:
+                await breaker.before_call()
                 result = await self._llm_client.generate_queries(payload)
+                await breaker.record_success()
                 mapped = {item.slot: item for item in result.items}
                 if set(mapped.keys()) == expected_slots:
                     sanitized: dict[OutfitSlot, GeneratedSlotQuery] = {}
@@ -166,7 +183,15 @@ class OutfitQueryService:
                                 rationale_tr=item.rationale_tr.strip(),
                             )
                     if set(sanitized.keys()) == expected_slots:
+                        await get_cost_telemetry_service().record_usage(
+                            provider="outfit_llm",
+                            operation="outfit_query_total",
+                            duration_ms=(time.monotonic() - started) * 1000.0,
+                            cache_hit=False,
+                        )
                         return sanitized, "llm"
+            except CircuitBreakerOpenError:
+                pass
             except (
                 httpx.HTTPError,
                 TimeoutError,
@@ -176,7 +201,7 @@ class OutfitQueryService:
                 TypeError,
                 ValueError,
             ):
-                pass
+                await breaker.record_failure()
 
         fallback_map = {
             rule.slot: build_fallback_slot_query(

@@ -1,5 +1,8 @@
 package com.styloai.app.feature.tryon.data
 
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.core.network.ExecuteApiCallUseCase
 import java.util.UUID
@@ -52,7 +55,14 @@ class TryOnRepository @Inject constructor(
     private val api: TryOnApiService,
     private val sseClient: TryOnSseClient,
     private val executeApiCall: ExecuteApiCallUseCase,
+    private val strings: StringResolver,
 ) : TryOnGateway {
+
+    constructor(
+        api: TryOnApiService,
+        sseClient: TryOnSseClient,
+        executeApiCall: ExecuteApiCallUseCase,
+    ) : this(api, sseClient, executeApiCall, JvmStringsXmlResolver)
 
     override suspend fun createTryOnJob(
         productId: String,
@@ -92,10 +102,6 @@ class TryOnRepository @Inject constructor(
         unwrapResponse(response)
     }
 
-    /**
-     * Listens to SSE first; on network drop or stream error automatically falls back to
-     * exponential-backoff GET /try-on/{job_id} polling until a terminal state is reached.
-     */
     override fun observeJobProgress(jobId: String): Flow<TryOnJobUpdate> = flow {
         var reachedTerminal = false
         var needsPollingFallback = false
@@ -133,7 +139,7 @@ class TryOnRepository @Inject constructor(
         if (needsPollingFallback && !reachedTerminal) {
             emit(
                 TryOnJobUpdate.ConnectionWarning(
-                    "Canlı bağlantı kesildi; durum otomatik olarak yenileniyor...",
+                    strings.get(R.string.tryon_connection_polling_fallback),
                 ),
             )
             var backoffMs = INITIAL_POLL_DELAY_MS

@@ -8,10 +8,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     UniqueConstraint,
     Uuid,
+    desc,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,6 +29,7 @@ class FitReport(Base):
             "product_hash",
             name="uq_fit_reports_user_profile_product",
         ),
+        Index("ix_fit_reports_user_created", "user_id", desc("created_at")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)

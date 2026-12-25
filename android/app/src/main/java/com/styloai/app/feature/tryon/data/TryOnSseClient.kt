@@ -48,14 +48,14 @@ class TryOnSseClient @Inject constructor(
                 if (!response.isSuccessful) {
                     emit(
                         TryOnStreamEvent.StreamError(
-                            IOException("SSE bağlantı hatası: HTTP ${response.code}"),
+                            IOException("SSE stream failed: HTTP ${response.code}"),
                         ),
                     )
                     return@flow
                 }
                 val source = response.body?.source()
                 if (source == null) {
-                    emit(TryOnStreamEvent.StreamError(IOException("Boş SSE yanıtı")))
+                    emit(TryOnStreamEvent.StreamError(IOException("Empty SSE response body")))
                     return@flow
                 }
 

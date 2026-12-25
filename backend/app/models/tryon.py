@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     Uuid,
+    desc,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -63,6 +64,9 @@ class TryOnJob(Base):
             name="ck_tryon_jobs_stage",
         ),
         Index("ix_tryon_jobs_user_status", "user_id", "status"),
+        Index("ix_tryon_jobs_status_created", "status", "created_at"),
+        Index("ix_tryon_jobs_status_updated", "status", "updated_at"),
+        Index("ix_tryon_jobs_user_created", "user_id", desc("created_at")),
         Index(
             "ix_tryon_jobs_dedup_lookup",
             "user_id",
@@ -221,4 +225,39 @@ class TryOnProductQualityFlag(Base):
         nullable=False,
         default=utc_now,
         onupdate=utc_now,
+    )
+
+
+class TryOnDeadLetter(Base):
+    """F11-5: Dead Letter Queue (DLQ) record for permanently failed or zombie-reaped VTON jobs."""
+
+    __tablename__ = "tryon_dead_letters"
+    __table_args__ = (
+        Index("ix_tryon_dlq_created", "created_at"),
+        Index("ix_tryon_dlq_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("tryon_jobs.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    product_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    garment_category: Mapped[str] = mapped_column(String(24), nullable=False)
+    provider_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    error_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    failure_reason: Mapped[str] = mapped_column(String(300), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
     )

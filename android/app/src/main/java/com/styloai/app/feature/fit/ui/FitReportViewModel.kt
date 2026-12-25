@@ -2,6 +2,9 @@ package com.styloai.app.feature.fit.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.fit.data.FitGateway
 import com.styloai.app.feature.fit.data.FitReportResponseDto
@@ -20,6 +23,7 @@ data class FitReportUiState(
     val selectedSize: String? = null,
     val needsBodyMeasurements: Boolean = false,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
     val isSubmittingFeedback: Boolean = false,
     val submittedFeedback: String? = null,
     val feedbackNote: String = "",
@@ -43,14 +47,22 @@ data class FitReportUiState(
 @HiltViewModel
 class FitReportViewModel @Inject constructor(
     private val fitGateway: FitGateway,
+    private val strings: StringResolver,
 ) : ViewModel() {
+
+    constructor(fitGateway: FitGateway) : this(fitGateway, JvmStringsXmlResolver)
 
     private val _uiState = MutableStateFlow(FitReportUiState())
     val uiState: StateFlow<FitReportUiState> = _uiState.asStateFlow()
 
     fun loadReportForProduct(productId: String, preferredSizeScheme: String = "auto") {
         if (productId.isBlank()) {
-            _uiState.update { it.copy(errorMessage = "Geçersiz ürün kimliği.") }
+            _uiState.update {
+                it.copy(
+                    errorMessage = strings.get(R.string.fit_err_invalid_product_id),
+                    errorRequestId = null,
+                )
+            }
             return
         }
         viewModelScope.launch {
@@ -59,6 +71,7 @@ class FitReportViewModel @Inject constructor(
                     isLoading = true,
                     needsBodyMeasurements = false,
                     errorMessage = null,
+                    errorRequestId = null,
                     feedbackMessage = null,
                 )
             }
@@ -70,6 +83,7 @@ class FitReportViewModel @Inject constructor(
                         selectedSize = result.data.recommendedSize,
                         needsBodyMeasurements = false,
                         errorMessage = null,
+                        errorRequestId = null,
                     )
                 }
                 is ApiResult.Failure -> {
@@ -79,6 +93,7 @@ class FitReportViewModel @Inject constructor(
                             isLoading = false,
                             needsBodyMeasurements = missingBody,
                             errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
                         )
                     }
                 }
@@ -110,7 +125,7 @@ class FitReportViewModel @Inject constructor(
                     it.copy(
                         isSubmittingFeedback = false,
                         submittedFeedback = result.data.fitFeedback,
-                        feedbackMessage = "Geri bildiriminiz kaydedildi, teşekkürler!",
+                        feedbackMessage = strings.get(R.string.fit_msg_feedback_saved),
                     )
                 }
                 is ApiResult.Failure -> _uiState.update {

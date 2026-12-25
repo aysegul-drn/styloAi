@@ -1,8 +1,8 @@
 # PROGRESS (agent günceller, kısa tut)
 
 ## Durum
-- Aktif faz: 10 (Faz 0–9 tamamlandı)
-- Son tamamlanan task: F9-1..F9-8 (Kural Tabanlı Kombin Motoru & Pazaryeri Yönlendirme: `outfit_rules.py` 4 ana kategori matrisi + mevsim/ortam filtreleri, `color_harmony.py` deterministik HSL renk uyumu + kapsül nötr etiketler, `outfit_query_v1.md` + `OutfitQueryService` LLM/fallback 3–6 kelimelik TR sorgu üreteci + 7 günlük `(product_hash, occasion)` önbellek, `marketplaces.py` Trendyol/Hepsiburada/Boyner arama URL/deep link şablonları + `"Fiyatı mağazada gör"`/affiliate şeffaflık kuralı, `POST /api/v1/outfits/recommend` sözleşmesi/uç noktası + `test_outfit_engine_faz9.py`; Android `OutfitApiService`/`OutfitRepository`/`OutfitRecommendViewModel` + `OutfitRecommendViewModelTest`, `OutfitCarouselSection` + `MarketplaceLinkLauncher` ve `FitReportScreen`/`StyloNavHost` entegrasyonu)
+- Aktif faz: 13 (Faz 0–13 tamamlandı)
+- Son tamamlanan task: F13-1..F13-8 (CI güvenlik kapısı `gitleaks`/`pip-audit`/Trivy + sertleştirilmiş non-root `Dockerfile`, `test_asvs_idor_faz13.py` ASVS L2/IDOR/JWT/413/SSRF regresyon paketi, `ZeroPiiLogFilter` + `SanitizedTelemetryBuffer` Sıfır-PII telemetri, `MultiFernet` `phone_enc` rotasyon CLI + JWT `kid` keyring + `docs/runbooks/key-and-pin-rotation.md`, 12 ay hareketsizlik temizliği & tam `DB + Redis + S3` silme servisi `erasure.py`, sürümlü KVKK hukuki metinleri & VERBİS/ticari AI lisans kapanışı, Google Play Web Hesap ve Veri Silme Kapısı `/account-deletion` ve `docs/legal/google-play-data-safety.md`)
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.
@@ -21,5 +21,16 @@
 - Asenkron VTON iş kuyruğu (F6-5) Docker/prod ortamında Redis tabanlı ARQ ayrılmış `vton` kuyruğu (`app.workers.vton_worker.WorkerSettings`) ve Redis Pub/Sub (`tryon:job:{id}:events`) üzerinde, yerel/test ortamında ise aynı `execute_tryon_job` hattını çalıştıran `InProcessTryOnJobDispatcher` + `InMemoryTryOnEventBus` üzerinde çalışır.
 - Faz 7 VTON kota ve kalite/maliyet özeti (F7-1..F7-8): Varsayılan kullanıcı kotaları `5/gün` ve `30/ay` (`1` eşzamanlı aktif iş), VTON çıktı anahtarı `tryon/{user_uuid}/{job_uuid}.webp` (`30 gün` TTL) ve otomatik kalite inceleme eşiği `3` bildirim olarak belirlendi. 10 farklı ürün denemesi (`4 upper_body`, `3 lower_body`, `3 dresses`) `640x960` WebP, sıfır EXIF, C2PA/XMP `trainedAlgorithmicMedia` ve görünür AI filigranıyla `%100` geçti; `fal-ai/fashn/tryon/v1.5` ticari birim maliyeti `~0.075 USD / üretim` (`5/gün` tavanında aktif kullanıcı başı azami `0.375 USD/gün`, 30 günlük `(foto, ürün)` tekilleştirme önbelleğiyle mükerrer denemelerde `0.00 USD`; yerel ortamda `TRYON_API_KEY` tanımlı olmadığından 10 uçtan uca deneme yerel adaptör + `FalFashnManagedTryOnProvider` protokol testiyle doğrulandı, canlı anahtar girildiğinde staging üzerinde birebir aynı hat çalışır).
 
+- Faz 11 Yük Testi Sonuçları (`run_load_benchmark.py`, 20 eşzamanlı kullanıcı × 10 iterasyon, SQLite in-memory + in-memory cache/fake AI):
+  | Uç Nokta | İstek | p50 (ms) | p95 (ms) | p99 (ms) | 5xx (%) |
+  |---|---:|---:|---:|---:|---:|
+  | `auth/login` | 200 | 16.38 | 77.53 | 1041.08 | 0.0% |
+  | `fit/report (cached)` | 200 | 196.42 | 444.44 | 573.69 | 0.0% |
+  | `fit/report (uncached)` | 1 | 23.48 | 23.48 | 23.48 | 0.0% |
+  | `products/parse-screenshot` | 200 | 168.74 | 535.22 | 830.71 | 0.0% |
+  | `try-on (create)` | 4 | 577.34 | 744.91 | 744.91 | 0.0% |
+  | `wardrobe (list)` | 200 | 271.02 | 495.47 | 717.64 | 0.0% |
+  | `wardrobe (upsert)` | 1 | 39.31 | 39.31 | 39.31 | 0.0% |
+
 ## Açık sorunlar
-- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0007_faz7_quota_ledger_and_reports`) ve `pytest -q` (96/96) doğrulandı; yerel makinede Docker Desktop ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından `alembic upgrade head` ve `./gradlew assembleDebug testDebugUnitTest` kurulum sonrası veya GitHub Actions CI üzerinde çalıştırılmalıdır.
+- Backend `backend/.venv` üzerinde `ruff check .`, `alembic heads` (`0009_faz11_performance_indexes`) ve `pytest -q` (`107` mevcut + `7` Faz 13 güvenlik = `114/114`) doğrulandı; yerel makinede Docker Desktop, `pip-audit`/`gitleaks`/Trivy ve JDK 17 / Android SDK (`JAVA_HOME`) kurulu olmadığından CI güvenlik taramaları, `alembic upgrade head`, Docker imaj taraması ve `./gradlew assembleRelease testDebugUnitTest` GitHub Actions CI üzerinde çalıştırılmalıdır.

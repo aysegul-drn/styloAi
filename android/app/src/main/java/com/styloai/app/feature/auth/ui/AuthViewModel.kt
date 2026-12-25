@@ -2,6 +2,9 @@ package com.styloai.app.feature.auth.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.styloai.app.R
+import com.styloai.app.core.localization.JvmStringsXmlResolver
+import com.styloai.app.core.localization.StringResolver
 import com.styloai.app.core.network.ApiResult
 import com.styloai.app.feature.auth.data.AuthGateway
 import com.styloai.app.feature.auth.data.ConsentInputDto
@@ -31,6 +34,7 @@ data class RegisterUiState(
     val marketingConsent: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
     val registeredSuccess: Boolean = false,
 )
 
@@ -39,6 +43,7 @@ data class LoginUiState(
     val password: String = "",
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
     val loggedInSuccess: Boolean = false,
 )
 
@@ -48,6 +53,7 @@ data class OtpUiState(
     val isLoading: Boolean = false,
     val infoMessage: String? = null,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
     val verifiedSuccess: Boolean = false,
 )
 
@@ -59,13 +65,17 @@ data class ForgotPasswordUiState(
     val isLoading: Boolean = false,
     val infoMessage: String? = null,
     val errorMessage: String? = null,
+    val errorRequestId: String? = null,
     val resetCompleted: Boolean = false,
 )
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val authGateway: AuthGateway,
+    private val strings: StringResolver,
 ) : ViewModel() {
+
+    constructor(authGateway: AuthGateway) : this(authGateway, JvmStringsXmlResolver)
 
     private val _registerState = MutableStateFlow(RegisterUiState())
     val registerState: StateFlow<RegisterUiState> = _registerState.asStateFlow()
@@ -82,36 +92,51 @@ class AuthViewModel @Inject constructor(
     fun hasActiveSession(): Boolean = authGateway.hasActiveSession()
 
     fun updateRegisterForm(transform: (RegisterUiState) -> RegisterUiState) {
-        _registerState.update { transform(it).copy(errorMessage = null) }
+        _registerState.update { transform(it).copy(errorMessage = null, errorRequestId = null) }
     }
 
     fun updateLoginForm(transform: (LoginUiState) -> LoginUiState) {
-        _loginState.update { transform(it).copy(errorMessage = null) }
+        _loginState.update { transform(it).copy(errorMessage = null, errorRequestId = null) }
     }
 
     fun updateOtpForm(transform: (OtpUiState) -> OtpUiState) {
-        _otpState.update { transform(it).copy(errorMessage = null, infoMessage = null) }
+        _otpState.update {
+            transform(it).copy(errorMessage = null, errorRequestId = null, infoMessage = null)
+        }
     }
 
     fun updateForgotForm(transform: (ForgotPasswordUiState) -> ForgotPasswordUiState) {
-        _forgotState.update { transform(it).copy(errorMessage = null, infoMessage = null) }
+        _forgotState.update {
+            transform(it).copy(errorMessage = null, errorRequestId = null, infoMessage = null)
+        }
     }
 
     fun submitRegister() {
         val state = _registerState.value
         if (state.firstName.isBlank() || state.lastName.isBlank() || state.email.isBlank()) {
-            _registerState.update { it.copy(errorMessage = "Ad, soyad ve e-posta alanları zorunludur.") }
+            _registerState.update {
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_required_identity_fields),
+                    errorRequestId = null,
+                )
+            }
             return
         }
         if (!state.isAdultConfirmed) {
             _registerState.update {
-                it.copy(errorMessage = "18 yaşından büyük olduğunuzu onaylamalısınız.")
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_adult_confirmation_required),
+                    errorRequestId = null,
+                )
             }
             return
         }
         if (!state.kvkkAydinlatmaAccepted) {
             _registerState.update {
-                it.copy(errorMessage = "KVKK Aydınlatma Metni onayı zorunludur.")
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_kvkk_required),
+                    errorRequestId = null,
+                )
             }
             return
         }
@@ -125,7 +150,7 @@ class AuthViewModel @Inject constructor(
         )
 
         viewModelScope.launch {
-            _registerState.update { it.copy(isLoading = true, errorMessage = null) }
+            _registerState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
             when (
                 val result = authGateway.register(
                     firstName = state.firstName.trim(),
@@ -145,7 +170,11 @@ class AuthViewModel @Inject constructor(
                 }
                 is ApiResult.Failure -> {
                     _registerState.update {
-                        it.copy(isLoading = false, errorMessage = result.error.message)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
                     }
                 }
             }
@@ -155,18 +184,27 @@ class AuthViewModel @Inject constructor(
     fun submitLogin() {
         val state = _loginState.value
         if (state.email.isBlank() || state.password.isBlank()) {
-            _loginState.update { it.copy(errorMessage = "E-posta ve şifre girin.") }
+            _loginState.update {
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_login_credentials_required),
+                    errorRequestId = null,
+                )
+            }
             return
         }
         viewModelScope.launch {
-            _loginState.update { it.copy(isLoading = true, errorMessage = null) }
+            _loginState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
             when (val result = authGateway.login(state.email.trim(), state.password)) {
                 is ApiResult.Success -> {
                     _loginState.update { it.copy(isLoading = false, loggedInSuccess = true) }
                 }
                 is ApiResult.Failure -> {
                     _loginState.update {
-                        it.copy(isLoading = false, errorMessage = result.error.message)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
                     }
                 }
             }
@@ -176,18 +214,29 @@ class AuthViewModel @Inject constructor(
     fun sendOtpCode() {
         val target = _otpState.value.target.trim()
         if (target.isBlank()) {
-            _otpState.update { it.copy(errorMessage = "Telefon numarası veya e-posta girin.") }
+            _otpState.update {
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_otp_target_required),
+                    errorRequestId = null,
+                )
+            }
             return
         }
         viewModelScope.launch {
-            _otpState.update { it.copy(isLoading = true, errorMessage = null, infoMessage = null) }
+            _otpState.update {
+                it.copy(isLoading = true, errorMessage = null, errorRequestId = null, infoMessage = null)
+            }
             when (val result = authGateway.sendOtp(target)) {
                 is ApiResult.Success -> {
                     _otpState.update { it.copy(isLoading = false, infoMessage = result.data) }
                 }
                 is ApiResult.Failure -> {
                     _otpState.update {
-                        it.copy(isLoading = false, errorMessage = result.error.message)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
                     }
                 }
             }
@@ -197,11 +246,16 @@ class AuthViewModel @Inject constructor(
     fun verifyOtpCode() {
         val state = _otpState.value
         if (state.code.length != 6 || !state.code.all { it.isDigit() }) {
-            _otpState.update { it.copy(errorMessage = "6 haneli doğrulama kodunu girin.") }
+            _otpState.update {
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_otp_code_format),
+                    errorRequestId = null,
+                )
+            }
             return
         }
         viewModelScope.launch {
-            _otpState.update { it.copy(isLoading = true, errorMessage = null) }
+            _otpState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
             when (val result = authGateway.verifyOtp(state.target.trim(), state.code)) {
                 is ApiResult.Success -> {
                     _otpState.update {
@@ -214,7 +268,11 @@ class AuthViewModel @Inject constructor(
                 }
                 is ApiResult.Failure -> {
                     _otpState.update {
-                        it.copy(isLoading = false, errorMessage = result.error.message)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
                     }
                 }
             }
@@ -224,11 +282,16 @@ class AuthViewModel @Inject constructor(
     fun requestPasswordReset() {
         val email = _forgotState.value.email.trim()
         if (email.isBlank()) {
-            _forgotState.update { it.copy(errorMessage = "E-posta adresinizi girin.") }
+            _forgotState.update {
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_email_required),
+                    errorRequestId = null,
+                )
+            }
             return
         }
         viewModelScope.launch {
-            _forgotState.update { it.copy(isLoading = true, errorMessage = null) }
+            _forgotState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
             when (val result = authGateway.forgotPassword(email)) {
                 is ApiResult.Success -> {
                     _forgotState.update {
@@ -237,7 +300,11 @@ class AuthViewModel @Inject constructor(
                 }
                 is ApiResult.Failure -> {
                     _forgotState.update {
-                        it.copy(isLoading = false, errorMessage = result.error.message)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
                     }
                 }
             }
@@ -248,12 +315,15 @@ class AuthViewModel @Inject constructor(
         val state = _forgotState.value
         if (state.code.length != 6 || state.newPassword.length < 8) {
             _forgotState.update {
-                it.copy(errorMessage = "6 haneli kodu ve en az 8 karakterli yeni şifrenizi girin.")
+                it.copy(
+                    errorMessage = strings.get(R.string.auth_err_reset_code_and_password),
+                    errorRequestId = null,
+                )
             }
             return
         }
         viewModelScope.launch {
-            _forgotState.update { it.copy(isLoading = true, errorMessage = null) }
+            _forgotState.update { it.copy(isLoading = true, errorMessage = null, errorRequestId = null) }
             when (
                 val result = authGateway.resetPassword(
                     email = state.email.trim(),
@@ -272,7 +342,11 @@ class AuthViewModel @Inject constructor(
                 }
                 is ApiResult.Failure -> {
                     _forgotState.update {
-                        it.copy(isLoading = false, errorMessage = result.error.message)
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.error.message,
+                            errorRequestId = result.error.requestId,
+                        )
                     }
                 }
             }
