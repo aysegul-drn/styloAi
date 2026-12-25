@@ -1,0 +1,54 @@
+name: Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Backend API base URL (optional, ends with /)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build Installable Debug APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build installable debug APK
+        env:
+          STYLOAI_API_BASE_URL: ${{ github.event.inputs.api_base_url || secrets.PROD_API_BASE_URL }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: styloai-debug-apk
+          retention-days: 30
+          path: android/app/build/outputs/apk/debug/app-debug.apk
