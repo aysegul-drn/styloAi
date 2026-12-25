@@ -1,0 +1,44 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-tryon-outputs-30d",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "tryon/"
+      },
+      "Expiration": {
+        "Days": 30
+      }
+    },
+    {
+      "ID": "expire-temp-uploads-1d",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "tmp/"
+      },
+      "Expiration": {
+        "Days": 1
+      }
+    },
+    {
+      "ID": "expire-screenshot-cache-7d",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "screenshots/"
+      },
+      "Expiration": {
+        "Days": 7
+      }
+    },
+    {
+      "ID": "abort-incomplete-multipart-uploads-1d",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": ""
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    }
+  ]
+}

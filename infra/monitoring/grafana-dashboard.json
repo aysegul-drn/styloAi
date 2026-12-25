@@ -1,0 +1,82 @@
+{
+  "title": "StyloAI Production Overview",
+  "uid": "styloai-prod-v1",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "tags": ["styloai", "production", "f14"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "API 5xx Error Rate (%)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "100 * sum(rate(http_requests_total{service=\"styloai-api\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total{service=\"styloai-api\"}[5m])), 1)",
+          "legendFormat": "5xx %"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "API p95 Latency (s)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{service=\"styloai-api\"}[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "VTON Queue Wait p95 (s)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
+      "targets": [
+        {
+          "expr": "styloai_vton_queue_wait_seconds_p95",
+          "legendFormat": "queue wait p95"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "VTON Success Rate (%)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "100 * sum(rate(styloai_vton_jobs_total{status=\"completed\"}[15m])) / clamp_min(sum(rate(styloai_vton_jobs_total{status=~\"completed|failed\"}[15m])), 1)",
+          "legendFormat": "success %"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Daily AI/VTON Spend (USD)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 },
+      "targets": [
+        {
+          "expr": "styloai_ai_daily_spend_usd",
+          "legendFormat": "USD/day"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "PostgreSQL Connection Utilization (%)",
+      "type": "gauge",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 },
+      "targets": [
+        {
+          "expr": "100 * pg_stat_activity_count / pg_settings_max_connections",
+          "legendFormat": "DB conn %"
+        }
+      ]
+    }
+  ]
+}
