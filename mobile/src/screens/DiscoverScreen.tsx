@@ -8,7 +8,12 @@ import {
   View,
 } from 'react-native';
 import { SAMPLE_LINKS } from '../data/products';
-import { getAdjustedScore, getRecommendedSizeForProfile } from '../engine/fitEngine';
+import {
+  SelectableCategory,
+  detectCategoryFromText,
+  getAdjustedScore,
+  getRecommendedSizeForProfile,
+} from '../engine/fitEngine';
 import { ThemeColors } from '../theme/colors';
 import { BodyProfile, Product } from '../types/stylo';
 import {
@@ -19,6 +24,13 @@ import {
   ShareUploadIcon,
 } from '../components/SvgIllustrations';
 
+const CATEGORY_OPTIONS: { key: SelectableCategory; label: string }[] = [
+  { key: 'Alt Giyim', label: 'Alt Giyim / Pantolon' },
+  { key: 'Üst Giyim', label: 'Üst Giyim / Ceket' },
+  { key: 'Elbise', label: 'Elbise / Tulum' },
+  { key: 'Dış Giyim', label: 'Dış Giyim / Kaban' },
+];
+
 interface DiscoverScreenProps {
   colors: ThemeColors;
   products: Product[];
@@ -26,8 +38,14 @@ interface DiscoverScreenProps {
   profile: BodyProfile;
   urlInput: string;
   onChangeUrlInput: (text: string) => void;
+  selectedCategoryOverride: SelectableCategory | null;
+  onChangeCategoryOverride: (cat: SelectableCategory | null) => void;
+  customProductTitle: string;
+  onChangeCustomProductTitle: (title: string) => void;
+  analysisError: string | null;
   uploadedScreenshotName: string | null;
   onPickScreenshot: () => void;
+  onClearScreenshot: () => void;
   onPasteClipboard: () => void;
   onFillSampleLink: (productId: string, url: string) => void;
   onStartAnalysis: () => void;
@@ -41,13 +59,24 @@ export function DiscoverScreen({
   profile,
   urlInput,
   onChangeUrlInput,
+  selectedCategoryOverride,
+  onChangeCategoryOverride,
+  customProductTitle,
+  onChangeCustomProductTitle,
+  analysisError,
   uploadedScreenshotName,
   onPickScreenshot,
+  onClearScreenshot,
   onPasteClipboard,
   onFillSampleLink,
   onStartAnalysis,
   onSelectProductAndOpenReport,
 }: DiscoverScreenProps) {
+  const autoDetected = urlInput.trim()
+    ? detectCategoryFromText(`${customProductTitle} ${urlInput}`)
+    : null;
+  const effectiveCategory = selectedCategoryOverride || autoDetected;
+  const hasInput = urlInput.trim().length > 0 || Boolean(uploadedScreenshotName);
   return (
     <View style={styles.screenWrap}>
       {/* Hero Welcome Banner */}
@@ -185,7 +214,99 @@ export function DiscoverScreen({
               Otomatik 1024px optimizasyon & kumaş okuma
             </Text>
           </View>
+          {uploadedScreenshotName && (
+            <Pressable
+              onPress={(e) => {
+                e.stopPropagation();
+                onClearScreenshot();
+              }}
+              hitSlop={10}
+            >
+              <Text style={[styles.clearText, { color: colors.danger }]}>Kaldır</Text>
+            </Pressable>
+          )}
         </Pressable>
+
+        {/* Category Confirmation & Optional Name (shown when user provided URL or screenshot) */}
+        {hasInput && (
+          <View style={styles.fieldBlock}>
+            <View style={styles.labelRow}>
+              <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>
+                Ürün Kategorisi
+              </Text>
+              <Text style={[styles.smallLabel, { color: colors.primary }]}>
+                {selectedCategoryOverride
+                  ? 'Seçiminiz aktif'
+                  : autoDetected
+                  ? `Otomatik algılandı: ${autoDetected}`
+                  : 'Lütfen kategoriyi seçin'}
+              </Text>
+            </View>
+            <View style={styles.chipsWrap}>
+              {CATEGORY_OPTIONS.map((opt) => {
+                const isSelected = effectiveCategory === opt.key;
+                return (
+                  <Pressable
+                    key={opt.key}
+                    onPress={() => onChangeCategoryOverride(opt.key)}
+                    style={[
+                      styles.sampleChip,
+                      {
+                        backgroundColor: isSelected
+                          ? colors.primary
+                          : colors.bgSurfaceAlt,
+                        borderColor: isSelected ? colors.primary : colors.borderSubtle,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.sampleChipText,
+                        { color: isSelected ? '#FFFFFF' : colors.textPrimary },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {(!urlInput.trim() || !autoDetected) && (
+              <TextInput
+                value={customProductTitle}
+                onChangeText={onChangeCustomProductTitle}
+                placeholder="Ürün adını isteğe bağlı yaz (ör. Siyah Kumaş Pantolon)"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.urlInputWrap,
+                  {
+                    marginTop: 6,
+                    backgroundColor: colors.bgSurfaceAlt,
+                    borderColor: colors.borderSubtle,
+                    color: colors.textPrimary,
+                    fontSize: 12,
+                  },
+                ]}
+              />
+            )}
+          </View>
+        )}
+
+        {/* Inline Validation Error */}
+        {analysisError && (
+          <View
+            style={{
+              backgroundColor: colors.dangerSoft,
+              borderRadius: 14,
+              padding: 12,
+            }}
+          >
+            <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '600' }}>
+              {analysisError}
+            </Text>
+          </View>
+        )}
 
         {/* Primary CTA: Analiz Et */}
         <Pressable
@@ -193,7 +314,8 @@ export function DiscoverScreen({
           style={({ pressed }) => [
             styles.primaryCta,
             {
-              backgroundColor: colors.primary,
+              backgroundColor: hasInput ? colors.primary : colors.textMuted,
+              opacity: hasInput ? 1 : 0.72,
               transform: [{ scale: pressed ? 0.98 : 1 }],
             },
           ]}

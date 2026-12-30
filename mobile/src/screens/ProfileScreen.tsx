@@ -3,17 +3,22 @@ import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 import { LockIcon, ShieldIcon, TrashIcon } from '../components/SvgIllustrations';
 import { BackendHealthStatus, checkBackendHealth } from '../services/apiClient';
 import { ThemeColors } from '../theme/colors';
-import { BodyProfile, FitPreference } from '../types/stylo';
+import { BodyProfile, FitPreference, UserAccount } from '../types/stylo';
+import { parseAndValidateMeasurements } from '../utils/validation';
 
 interface ProfileScreenProps {
   colors: ThemeColors;
+  user: UserAccount | null;
   profile: BodyProfile;
   onSaveProfile: (next: BodyProfile) => void;
   kvkkAiConsent: boolean;
   onToggleKvkkConsent: () => void;
   onOpenDeleteAccountModal: () => void;
+  onLogout: () => void;
+  onRestartOnboarding: () => void;
   userPhotoUri: string | null;
   onPickUserPhoto: () => void;
+  onTakeUserPhoto: () => void;
   onClearUserPhoto: () => void;
   apiBaseUrl: string;
   onChangeApiBaseUrl: (url: string) => void;
@@ -24,13 +29,17 @@ const FIT_PREFS: FitPreference[] = ['Dar', 'Normal', 'Rahat'];
 
 export function ProfileScreen({
   colors,
+  user,
   profile,
   onSaveProfile,
   kvkkAiConsent,
   onToggleKvkkConsent,
   onOpenDeleteAccountModal,
+  onLogout,
+  onRestartOnboarding,
   userPhotoUri,
   onPickUserPhoto,
+  onTakeUserPhoto,
   onClearUserPhoto,
   apiBaseUrl,
   onChangeApiBaseUrl,
@@ -42,6 +51,8 @@ export function ProfileScreen({
   const [hip, setHip] = useState(String(profile.hip));
   const [shoulder, setShoulder] = useState(String(profile.shoulder));
   const [fitPref, setFitPref] = useState<FitPreference>(profile.fitPref);
+  const [measurementError, setMeasurementError] = useState<string | null>(null);
+  const [photoLoadFailed, setPhotoLoadFailed] = useState(false);
   const [healthStatus, setHealthStatus] = useState<BackendHealthStatus>({
     online: false,
     message: 'Çevrimdışı Deterministik Mod (Yerel Motor Aktif)',
@@ -56,15 +67,22 @@ export function ProfileScreen({
     setFitPref(profile.fitPref);
   }, [profile]);
 
+  useEffect(() => {
+    setPhotoLoadFailed(false);
+  }, [userPhotoUri]);
+
   const handleSave = () => {
-    onSaveProfile({
-      height: Number(height) || 168,
-      chest: Number(chest) || 90,
-      waist: Number(waist) || 72,
-      hip: Number(hip) || 98,
-      shoulder: Number(shoulder) || 40,
-      fitPref,
-    });
+    const result = parseAndValidateMeasurements(
+      { height, chest, waist, hip, shoulder },
+      fitPref
+    );
+    if (!result.valid || !result.profile) {
+      setMeasurementError(result.error || 'Geçerli ölçüler girin.');
+      onShowSnackbar(result.error || 'Ölçü doğrulama hatası.');
+      return;
+    }
+    setMeasurementError(null);
+    onSaveProfile(result.profile);
   };
 
   const handleTestBackend = async () => {
@@ -83,6 +101,52 @@ export function ProfileScreen({
 
   return (
     <View style={styles.screenWrap}>
+      {/* Account Summary Card */}
+      {user && (
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.bgSurface,
+              borderColor: colors.borderSubtle,
+            },
+          ]}
+        >
+          <View style={styles.headerRow}>
+            <View style={styles.headerTextCol}>
+              <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                {user.fullName}
+              </Text>
+              <Text style={[styles.sectionSub, { color: colors.textMuted }]}>
+                {user.email}
+              </Text>
+            </View>
+            <Pressable
+              onPress={onLogout}
+              style={[styles.encryptedBadge, { backgroundColor: colors.secondarySoft }]}
+            >
+              <Text style={[styles.encryptedText, { color: colors.secondaryOnSoft }]}>
+                Çıkış Yap
+              </Text>
+            </Pressable>
+          </View>
+          <Pressable
+            onPress={onRestartOnboarding}
+            style={[
+              styles.photoBtn,
+              {
+                backgroundColor: colors.bgSurfaceAlt,
+                borderColor: colors.borderSubtle,
+              },
+            ]}
+          >
+            <Text style={[styles.photoBtnText, { color: colors.textPrimary }]}>
+              Kurulum Sihirbazını Yeniden Aç (Ölçü → Fotoğraf)
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
       {/* Measurements Form Card */}
       <View
         style={[
@@ -106,6 +170,14 @@ export function ProfileScreen({
             <Text style={[styles.encryptedText, { color: colors.primaryOnSoft }]}>Şifreli</Text>
           </View>
         </View>
+
+        {measurementError && (
+          <View style={{ backgroundColor: colors.dangerSoft, borderRadius: 12, padding: 10 }}>
+            <Text style={{ color: colors.danger, fontSize: 12, fontWeight: '600' }}>
+              {measurementError}
+            </Text>
+          </View>
+        )}
 
         <View style={styles.fieldsGrid}>
           {fields.map((f) => (
@@ -194,8 +266,15 @@ export function ProfileScreen({
         ]}
       >
         <View style={styles.photoRow}>
-          {userPhotoUri ? (
-            <Image source={{ uri: userPhotoUri }} style={styles.photoThumb} />
+          {userPhotoUri && !photoLoadFailed ? (
+            <Image
+              source={{ uri: userPhotoUri }}
+              style={styles.photoThumb}
+              onError={() => {
+                setPhotoLoadFailed(true);
+                onShowSnackbar('Önceki fotoğraf okunamadı, yeniden seçebilirsin.');
+              }}
+            />
           ) : (
             <View style={[styles.lockBox, { backgroundColor: colors.primarySoft }]}>
               <LockIcon size={26} color={colors.primaryOnSoft} />
@@ -222,13 +301,26 @@ export function ProfileScreen({
             style={[
               styles.photoBtn,
               {
-                backgroundColor: colors.bgSurfaceAlt,
-                borderColor: colors.borderSubtle,
+                backgroundColor: colors.primarySoft,
+                borderColor: colors.primarySoft,
               },
             ]}
           >
-            <Text style={[styles.photoBtnText, { color: colors.textPrimary }]}>
-              {userPhotoUri ? 'Fotoğrafı Değiştir' : 'Galeriden Tam Boy Fotoğraf Seç'}
+            <Text style={[styles.photoBtnText, { color: colors.primaryOnSoft }]}>
+              {userPhotoUri ? 'Galeriden Değiştir' : 'Galeriden Seç'}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={onTakeUserPhoto}
+            style={[
+              styles.photoResetBtn,
+              {
+                backgroundColor: colors.secondarySoft,
+              },
+            ]}
+          >
+            <Text style={[styles.photoBtnText, { color: colors.secondaryOnSoft }]}>
+              Kamera
             </Text>
           </Pressable>
           {userPhotoUri && (
@@ -237,12 +329,12 @@ export function ProfileScreen({
               style={[
                 styles.photoResetBtn,
                 {
-                  backgroundColor: colors.secondarySoft,
+                  backgroundColor: colors.bgSurfaceAlt,
                 },
               ]}
             >
-              <Text style={[styles.photoBtnText, { color: colors.secondaryOnSoft }]}>
-                Stüdyo Modeli
+              <Text style={[styles.photoBtnText, { color: colors.textSecondary }]}>
+                Stüdyo
               </Text>
             </Pressable>
           )}

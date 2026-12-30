@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import * as ImagePicker from 'expo-image-picker';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,11 +26,16 @@ import {
 } from './src/components/SvgIllustrations';
 import { INITIAL_PRODUCTS } from './src/data/products';
 import {
+  SelectableCategory,
   getRecommendedSizeForProfile,
+  isValidProductUrl,
+  recategorizeProduct,
   resolveProductFromInput,
 } from './src/engine/fitEngine';
+import { AuthScreen } from './src/screens/AuthScreen';
 import { CabinScreen } from './src/screens/CabinScreen';
 import { DiscoverScreen } from './src/screens/DiscoverScreen';
+import { OnboardingScreen } from './src/screens/OnboardingScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { ReportScreen } from './src/screens/ReportScreen';
 import { WardrobeScreen } from './src/screens/WardrobeScreen';
@@ -42,9 +46,14 @@ import {
   QuotaState,
   SizeKey,
   TabKey,
+  UserAccount,
   WardrobeCategory,
   WardrobeSubTab,
 } from './src/types/stylo';
+import {
+  pickImageFromGallery,
+  takePhotoWithCamera,
+} from './src/utils/photoPicker';
 
 const STORAGE_KEY = '@styloai_persisted_state_v1';
 
@@ -79,6 +88,11 @@ const AI_REPORT_REASONS = [
 ];
 
 function StyloAppContent() {
+  const [hydrated, setHydrated] = useState<boolean>(false);
+  const [accounts, setAccounts] = useState<UserAccount[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(false);
+
   const [activeTab, setActiveTab] = useState<TabKey>('discover');
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [products, setProducts] = useState<Product[]>(INITIAL_PRODUCTS);
@@ -99,6 +113,10 @@ function StyloAppContent() {
   const [profile, setProfile] = useState<BodyProfile>(DEFAULT_PROFILE);
   const [kvkkAiConsent, setKvkkAiConsent] = useState<boolean>(true);
   const [urlInput, setUrlInput] = useState<string>('');
+  const [selectedCategoryOverride, setSelectedCategoryOverride] =
+    useState<SelectableCategory | null>(null);
+  const [customProductTitle, setCustomProductTitle] = useState<string>('');
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [uploadedScreenshotName, setUploadedScreenshotName] = useState<string | null>(null);
   const [uploadedScreenshotUri, setUploadedScreenshotUri] = useState<string | undefined>(
     undefined
@@ -115,11 +133,31 @@ function StyloAppContent() {
 
   const scrollRef = useRef<ScrollView | null>(null);
   const snackbarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const hydratedRef = useRef<boolean>(false);
 
   const colors = darkMode ? DARK_COLORS : LIGHT_COLORS;
+  const currentUser =
+    currentUserId ? accounts.find((a) => a.id === currentUserId) || null : null;
   const currentProduct =
     products.find((p) => p.id === selectedProductId) || products[0];
+
+  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      activeTimersRef.current = activeTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    activeTimersRef.current.push(id);
+    return id;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (snackbarTimerRef.current) clearTimeout(snackbarTimerRef.current);
+      activeTimersRef.current.forEach((t) => clearTimeout(t));
+      activeTimersRef.current = [];
+    };
+  }, []);
 
   const showSnackbar = useCallback((msg: string) => {
     setSnackbarMessage(msg);
@@ -139,6 +177,13 @@ function StyloAppContent() {
         if (raw) {
           const parsed = JSON.parse(raw);
           if (typeof parsed.darkMode === 'boolean') setDarkMode(parsed.darkMode);
+          if (Array.isArray(parsed.accounts)) setAccounts(parsed.accounts);
+          if (typeof parsed.currentUserId === 'string') {
+            setCurrentUserId(parsed.currentUserId);
+          }
+          if (typeof parsed.onboardingCompleted === 'boolean') {
+            setOnboardingCompleted(parsed.onboardingCompleted);
+          }
           if (Array.isArray(parsed.savedIds)) setSavedIds(parsed.savedIds);
           if (parsed.profile) setProfile(parsed.profile);
           if (parsed.quota) setQuota(parsed.quota);
@@ -152,17 +197,21 @@ function StyloAppContent() {
         // Default state fallback
       } finally {
         hydratedRef.current = true;
+        setHydrated(true);
       }
     })();
   }, []);
 
-  // Persist user preferences & profile
+  // Persist user preferences, session, & profile
   useEffect(() => {
     if (!hydratedRef.current) return;
     AsyncStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         darkMode,
+        accounts,
+        currentUserId,
+        onboardingCompleted,
         savedIds,
         profile,
         quota,
@@ -171,7 +220,18 @@ function StyloAppContent() {
         userPhotoUri,
       })
     ).catch(() => undefined);
-  }, [darkMode, savedIds, profile, quota, kvkkAiConsent, apiBaseUrl, userPhotoUri]);
+  }, [
+    darkMode,
+    accounts,
+    currentUserId,
+    onboardingCompleted,
+    savedIds,
+    profile,
+    quota,
+    kvkkAiConsent,
+    apiBaseUrl,
+    userPhotoUri,
+  ]);
 
   // Deep link handler (styloai://...)
   useEffect(() => {
@@ -209,71 +269,87 @@ function StyloAppContent() {
     const prod = products.find((p) => p.id === productId) || products[0];
     setSelectedSize(getRecommendedSizeForProfile(prod, profile));
     setUrlInput(url);
+    setSelectedCategoryOverride(null);
+    setCustomProductTitle('');
+    setAnalysisError(null);
     showSnackbar('Örnek ürün bağlantısı dolduruldu.');
   };
 
   const handlePickScreenshot = async () => {
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (perm.granted) {
-        const result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          quality: 0.85,
-        });
-        if (!result.canceled && result.assets[0]) {
-          const asset = result.assets[0];
-          const fileName =
-            asset.fileName || 'pazaryeri_urun_ekran_goruntusu.jpg';
-          setUploadedScreenshotUri(asset.uri);
-          setUploadedScreenshotName(`${fileName} (Hazır)`);
-          showSnackbar('Ekran görüntüsü seçildi, analize hazır.');
-          return;
-        }
-      }
-    } catch {
-      // Fallback to demo screenshot state
+    const res = await pickImageFromGallery();
+    if (res.cancelled) return;
+    if (res.errorMessage || !res.uri) {
+      showSnackbar(res.errorMessage || 'Ekran görüntüsü seçilemedi.');
+      return;
     }
-    setUploadedScreenshotName('trendyol_keten_elbise_ekran.png (Hazır)');
-    showSnackbar('Örnek ekran görüntüsü seçildi, analize hazır.');
+    setUploadedScreenshotUri(res.uri);
+    setUploadedScreenshotName(`${res.fileName || 'urun_ekran.jpg'} (Hazır)`);
+    setAnalysisError(null);
+    showSnackbar('Ekran görüntüsü seçildi, analize hazır.');
   };
 
   const handlePickUserPhoto = async () => {
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        showSnackbar('Galeri izni verilmedi; stüdyo modeli aktif.');
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        quality: 0.85,
-      });
-      if (!result.canceled && result.assets[0]) {
-        setUserPhotoUri(result.assets[0].uri);
-        showSnackbar('Tam boy fotoğraf özel yerel depolamaya kaydedildi.');
-      }
-    } catch {
-      showSnackbar('Fotoğraf seçilirken bir sorun oluştu.');
+    const res = await pickImageFromGallery();
+    if (res.cancelled) return;
+    if (res.errorMessage || !res.uri) {
+      showSnackbar(res.errorMessage || 'Fotoğraf seçilemedi.');
+      return;
     }
+    setUserPhotoUri(res.uri);
+    showSnackbar('Tam boy fotoğraf özel yerel depolamaya kaydedildi.');
+  };
+
+  const handleTakeUserPhoto = async () => {
+    const res = await takePhotoWithCamera();
+    if (res.cancelled) return;
+    if (res.errorMessage || !res.uri) {
+      showSnackbar(res.errorMessage || 'Kamera açılamadı.');
+      return;
+    }
+    setUserPhotoUri(res.uri);
+    showSnackbar('Fotoğraf çekildi ve özel yerel depolamaya kaydedildi.');
   };
 
   const handleStartAnalysis = () => {
+    if (analysisStep > 0) return; // Prevent double-tap
     if (!kvkkAiConsent) {
       showSnackbar('Analiz için Profil sekmesinden AI işleme rızasını etkinleştirin.');
       switchTab('profile');
       return;
     }
 
+    const trimmedUrl = urlInput.trim();
+    const hasScreenshot = Boolean(uploadedScreenshotUri);
+
+    if (!trimmedUrl && !hasScreenshot) {
+      const msg =
+        'Lütfen önce bir ürün bağlantısı yapıştırın veya ekran görüntüsü yükleyin.';
+      setAnalysisError(msg);
+      showSnackbar(msg);
+      return;
+    }
+
+    if (trimmedUrl && !isValidProductUrl(trimmedUrl)) {
+      const msg =
+        'Geçerli bir ürün bağlantısı girin (ör. https://www.trendyol.com/...) veya ekran görüntüsü yükleyin.';
+      setAnalysisError(msg);
+      showSnackbar(msg);
+      return;
+    }
+
+    setAnalysisError(null);
     const resolved = resolveProductFromInput(
-      urlInput,
+      trimmedUrl,
       products,
-      uploadedScreenshotUri
+      uploadedScreenshotUri,
+      selectedCategoryOverride,
+      customProductTitle
     );
 
     setAnalysisStep(1);
-    setTimeout(() => setAnalysisStep(2), 650);
-    setTimeout(() => setAnalysisStep(3), 1300);
-    setTimeout(() => {
+    scheduleTimer(() => setAnalysisStep(2), 650);
+    scheduleTimer(() => setAnalysisStep(3), 1300);
+    scheduleTimer(() => {
       setProducts((prev) => {
         const exists = prev.some((p) => p.id === resolved.id);
         return exists ? prev : [resolved, ...prev];
@@ -281,12 +357,29 @@ function StyloAppContent() {
       setSelectedProductId(resolved.id);
       const rec = getRecommendedSizeForProfile(resolved, profile);
       setSelectedSize(rec);
+      setUrlInput('');
+      setSelectedCategoryOverride(null);
+      setCustomProductTitle('');
       setUploadedScreenshotName(null);
       setUploadedScreenshotUri(undefined);
       setAnalysisStep(0);
       switchTab('report');
-      showSnackbar(`${resolved.name} için beden uyum raporu hazır.`);
+      showSnackbar(
+        `${resolved.name} (${resolved.category}) için beden uyum raporu hazır.`
+      );
     }, 1950);
+  };
+
+  const handleRecategorizeProduct = (
+    productId: string,
+    nextCategory: SelectableCategory
+  ) => {
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === productId ? recategorizeProduct(p, nextCategory) : p
+      )
+    );
+    showSnackbar(`Ürün kategorisi "${nextCategory}" olarak güncellendi.`);
   };
 
   const handleSelectProductAndOpenReport = (productId: string) => {
@@ -308,6 +401,7 @@ function StyloAppContent() {
   };
 
   const handleStartVton = () => {
+    if (isGeneratingVton) return; // Prevent double-tap
     if (!kvkkAiConsent) {
       showSnackbar('VTON için Profil sekmesinden AI açık rızasını açmalısın.');
       return;
@@ -320,11 +414,11 @@ function StyloAppContent() {
     setIsGeneratingVton(true);
     setVtonQueueMessage('Kuyrukta (ARQ/VTON) — Sıra bekleniyor...');
 
-    setTimeout(() => {
+    scheduleTimer(() => {
       setVtonQueueMessage('İşleniyor — Kıyafet katmanı fotoğrafına uyarlanıyor...');
     }, 850);
 
-    setTimeout(() => {
+    scheduleTimer(() => {
       setQuota((prev) => {
         const nextDaily = Math.max(0, prev.dailyRemaining - 1);
         const nextMonthly = Math.max(0, prev.monthlyRemaining - 1);
@@ -348,17 +442,23 @@ function StyloAppContent() {
     showSnackbar('Ölçülerin güncellendi. Beden uyum raporları yeniden hesaplandı.');
   };
 
+  const handleLogout = () => {
+    setCurrentUserId(null);
+    setActiveTab('discover');
+    showSnackbar('Oturum güvenle kapatıldı.');
+  };
+
   const handleConfirmDeleteAccount = async () => {
     setActiveModal(null);
+    const deletedId = currentUserId;
+    setAccounts((prev) => prev.filter((a) => a.id !== deletedId));
+    setCurrentUserId(null);
+    setOnboardingCompleted(false);
     setProfile(DEFAULT_PROFILE);
     setQuota(DEFAULT_QUOTA);
     setUserPhotoUri(null);
-    setSavedIds(['keten-elbise']);
-    try {
-      await AsyncStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    setSavedIds(['keten-elbise', 'kase-kaban', 'mom-jean', 'keten-blazer']);
+    setActiveTab('discover');
     showSnackbar('Hesap ve tüm biyometrik veriler kalıcı olarak temizlendi.');
   };
 
@@ -393,6 +493,116 @@ function StyloAppContent() {
       renderIcon: (color) => <UserProfileIcon size={20} color={color} />,
     },
   ];
+
+  // 1. Hydration Loading Gate (prevents flashing Login screen)
+  if (!hydrated) {
+    return (
+      <SafeAreaView
+        style={[
+          styles.safeArea,
+          {
+            backgroundColor: colors.bgApp,
+            alignItems: 'center',
+            justifyContent: 'center',
+          },
+        ]}
+        edges={['top', 'bottom', 'left', 'right']}
+      >
+        <StatusBar style={darkMode ? 'light' : 'dark'} backgroundColor={colors.bgApp} />
+        <ActivityIndicator size="large" color={colors.primary} />
+      </SafeAreaView>
+    );
+  }
+
+  // 2. Authentication Gate (Email Login / Register / Forgot Password)
+  if (!currentUser) {
+    return (
+      <SafeAreaView
+        style={[styles.safeArea, { backgroundColor: colors.bgApp }]}
+        edges={['top', 'bottom', 'left', 'right']}
+      >
+        <StatusBar style={darkMode ? 'light' : 'dark'} backgroundColor={colors.bgApp} />
+        <AuthScreen
+          colors={colors}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((prev) => !prev)}
+          accounts={accounts}
+          onLoginSuccess={(acc) => {
+            setCurrentUserId(acc.id);
+            showSnackbar(`Hoş geldin, ${acc.fullName.split(' ')[0]}!`);
+          }}
+          onRegisterSuccess={(acc) => {
+            setAccounts((prev) => [...prev, acc]);
+            setCurrentUserId(acc.id);
+            setOnboardingCompleted(false);
+            showSnackbar('Hesabın oluşturuldu! Şimdi ölçülerini girebilirsin.');
+          }}
+          onResetPassword={(email, newHash) => {
+            let found = false;
+            setAccounts((prev) =>
+              prev.map((a) => {
+                if (a.email.toLowerCase() === email.toLowerCase()) {
+                  found = true;
+                  return { ...a, passwordHash: newHash };
+                }
+                return a;
+              })
+            );
+            return found;
+          }}
+          onShowSnackbar={showSnackbar}
+        />
+        {snackbarMessage && (
+          <View
+            style={[styles.snackbar, { backgroundColor: colors.snackbarBg, bottom: 24 }]}
+            pointerEvents="none"
+          >
+            <Text style={[styles.snackbarText, { color: colors.snackbarText }]}>
+              {snackbarMessage}
+            </Text>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
+
+  // 3. Sequential Onboarding Gate (Step 1: Measurements -> Step 2: Full-Body Photo)
+  if (!onboardingCompleted) {
+    return (
+      <SafeAreaView
+        style={[styles.safeArea, { backgroundColor: colors.bgApp }]}
+        edges={['top', 'bottom', 'left', 'right']}
+      >
+        <StatusBar style={darkMode ? 'light' : 'dark'} backgroundColor={colors.bgApp} />
+        <OnboardingScreen
+          colors={colors}
+          userName={currentUser.fullName}
+          initialProfile={profile}
+          initialPhotoUri={userPhotoUri}
+          onComplete={(nextProfile, nextPhotoUri) => {
+            setProfile(nextProfile);
+            setUserPhotoUri(nextPhotoUri);
+            setSelectedSize(getRecommendedSizeForProfile(currentProduct, nextProfile));
+            setOnboardingCompleted(true);
+            setActiveTab('discover');
+            showSnackbar('Profilin hazır! Ürün linki veya ekran görüntüsüyle başlayabilirsin.');
+          }}
+          onLogout={handleLogout}
+          onShowSnackbar={showSnackbar}
+        />
+        {snackbarMessage && (
+          <View
+            style={[styles.snackbar, { backgroundColor: colors.snackbarBg, bottom: 24 }]}
+            pointerEvents="none"
+          >
+            <Text style={[styles.snackbarText, { color: colors.snackbarText }]}>
+              {snackbarMessage}
+            </Text>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView
@@ -477,9 +687,24 @@ function StyloAppContent() {
             selectedProductId={selectedProductId}
             profile={profile}
             urlInput={urlInput}
-            onChangeUrlInput={setUrlInput}
+            onChangeUrlInput={(text) => {
+              setUrlInput(text);
+              setAnalysisError(null);
+              if (!text.trim()) {
+                setSelectedCategoryOverride(null);
+              }
+            }}
+            selectedCategoryOverride={selectedCategoryOverride}
+            onChangeCategoryOverride={setSelectedCategoryOverride}
+            customProductTitle={customProductTitle}
+            onChangeCustomProductTitle={setCustomProductTitle}
+            analysisError={analysisError}
             uploadedScreenshotName={uploadedScreenshotName}
             onPickScreenshot={handlePickScreenshot}
+            onClearScreenshot={() => {
+              setUploadedScreenshotName(null);
+              setUploadedScreenshotUri(undefined);
+            }}
             onPasteClipboard={handlePasteClipboard}
             onFillSampleLink={handleFillSampleLink}
             onStartAnalysis={handleStartAnalysis}
@@ -495,6 +720,7 @@ function StyloAppContent() {
             profile={profile}
             isSaved={savedIds.includes(currentProduct.id)}
             onSelectSize={setSelectedSize}
+            onRecategorizeProduct={handleRecategorizeProduct}
             onOpenCabin={() => switchTab('cabin')}
             onToggleSaveWardrobe={handleToggleSaveWardrobe}
           />
@@ -546,6 +772,7 @@ function StyloAppContent() {
         {activeTab === 'profile' && (
           <ProfileScreen
             colors={colors}
+            user={currentUser}
             profile={profile}
             onSaveProfile={handleSaveProfile}
             kvkkAiConsent={kvkkAiConsent}
@@ -561,8 +788,11 @@ function StyloAppContent() {
               });
             }}
             onOpenDeleteAccountModal={() => setActiveModal('deleteAccount')}
+            onLogout={handleLogout}
+            onRestartOnboarding={() => setOnboardingCompleted(false)}
             userPhotoUri={userPhotoUri}
             onPickUserPhoto={handlePickUserPhoto}
+            onTakeUserPhoto={handleTakeUserPhoto}
             onClearUserPhoto={() => {
               setUserPhotoUri(null);
               showSnackbar('Varsayılan stüdyo modeline dönüldü.');

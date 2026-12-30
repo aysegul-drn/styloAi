@@ -1,6 +1,10 @@
 import React from 'react';
 import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { getAdjustedScore, getRecommendedSizeForProfile } from '../engine/fitEngine';
+import {
+  SelectableCategory,
+  getAdjustedScore,
+  getRecommendedSizeForProfile,
+} from '../engine/fitEngine';
 import { ThemeColors } from '../theme/colors';
 import { BodyProfile, Product, SizeKey } from '../types/stylo';
 import {
@@ -21,11 +25,18 @@ interface ReportScreenProps {
   profile: BodyProfile;
   isSaved: boolean;
   onSelectSize: (size: SizeKey) => void;
+  onRecategorizeProduct: (productId: string, nextCategory: SelectableCategory) => void;
   onOpenCabin: () => void;
   onToggleSaveWardrobe: (productId: string) => void;
 }
 
 const SIZES: SizeKey[] = ['S', 'M', 'L'];
+const REPORT_CATEGORIES: SelectableCategory[] = [
+  'Alt Giyim',
+  'Üst Giyim',
+  'Elbise',
+  'Dış Giyim',
+];
 
 export function ReportScreen({
   colors,
@@ -34,6 +45,7 @@ export function ReportScreen({
   profile,
   isSaved,
   onSelectSize,
+  onRecategorizeProduct,
   onOpenCabin,
   onToggleSaveWardrobe,
 }: ReportScreenProps) {
@@ -93,6 +105,44 @@ export function ReportScreen({
         >
           <ShareUploadIcon size={18} color={colors.textPrimary} />
         </Pressable>
+      </View>
+
+      {/* Quick Category Correction Row */}
+      <View style={{ gap: 6 }}>
+        <Text style={[styles.sectionHeaderSmall, { color: colors.textMuted }]}>
+          KATEGORİ ({product.category.toUpperCase()}) · YANLIŞSA DÜZELT
+        </Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {REPORT_CATEGORIES.map((cat) => {
+            const active = product.category === cat;
+            return (
+              <Pressable
+                key={cat}
+                onPress={() => {
+                  if (!active) onRecategorizeProduct(product.id, cat);
+                }}
+                style={{
+                  paddingHorizontal: 11,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  backgroundColor: active ? colors.primarySoft : colors.bgSurface,
+                  borderColor: active ? colors.primary : colors.borderSubtle,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 11,
+                    fontWeight: '700',
+                    color: active ? colors.primaryOnSoft : colors.textSecondary,
+                  }}
+                >
+                  {cat}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
       {/* Circular Fit Score + Recommended Size + Regional Bars */}

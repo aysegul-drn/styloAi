@@ -65,3 +65,17 @@ export interface QuotaState {
   monthlyRemaining: number;
   monthlyTotal: number;
 }
+
+export interface UserAccount {
+  id: string;
+  fullName: string;
+  email: string;
+  passwordHash: string;
+  ageConfirmed: boolean;
+  kvkkAccepted: boolean;
+  createdAt: string;
+}
+
+export type AuthMode = 'login' | 'register' | 'forgot';
+export type OnboardingStep = 1 | 2;
+

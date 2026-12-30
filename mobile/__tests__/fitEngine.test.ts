@@ -1,7 +1,10 @@
 import { INITIAL_PRODUCTS } from '../src/data/products';
 import {
+  detectCategoryFromText,
   getAdjustedScore,
   getRecommendedSizeForProfile,
+  isValidProductUrl,
+  recategorizeProduct,
   resolveProductFromInput,
 } from '../src/engine/fitEngine';
 import { BodyProfile } from '../src/types/stylo';
@@ -50,5 +53,49 @@ describe('StyloAI Deterministic Fit Engine', () => {
     expect(custom.category).toBe('Üst Giyim');
     expect(custom.shape).toBe('blazer');
     expect(custom.name).toContain('Keten');
+  });
+
+  it('classifies Turkish and English pants URLs as Alt Giyim, never blazer', () => {
+    const urls = [
+      'https://www.trendyol.com/kadin-siyah-kumas-pantolon-p-12345',
+      'https://www.zara.com/tr/wide-leg-trousers-p-888',
+      'https://www.mavi.com/kargo-pantolon-p-444',
+      'https://www.hepsiburada.com/yuksek-bel-kot-palazzo-esofman',
+      'www.mango.com/tr/siyah-pantolon',
+    ];
+    for (const url of urls) {
+      const resolved = resolveProductFromInput(url, INITIAL_PRODUCTS);
+      expect(resolved.category).toBe('Alt Giyim');
+      expect(resolved.shape).toBe('jeans');
+    }
+    const blackPants = resolveProductFromInput(urls[0], INITIAL_PRODUCTS);
+    expect(blackPants.colorHex).toBe('#252927');
+  });
+
+  it('validates product URLs and rejects empty or plain-text inputs', () => {
+    expect(isValidProductUrl('')).toBe(false);
+    expect(isValidProductUrl('   ')).toBe(false);
+    expect(isValidProductUrl('pantolon')).toBe(false);
+    expect(isValidProductUrl('www.trendyol.com/kadin-pantolon-p-12')).toBe(true);
+    expect(isValidProductUrl('https://ty.gl/abc123')).toBe(true);
+  });
+
+  it('supports manual category override and recategorization', () => {
+    expect(detectCategoryFromText('ceket yaka palazzo pantolon')).toBe('Alt Giyim');
+    const shortLink = resolveProductFromInput(
+      'https://ty.gl/xyz789',
+      INITIAL_PRODUCTS,
+      undefined,
+      'Alt Giyim',
+      'Siyah Bol Paça Pantolon'
+    );
+    expect(shortLink.marketplace).toBe('Trendyol');
+    expect(shortLink.category).toBe('Alt Giyim');
+    expect(shortLink.shape).toBe('jeans');
+    expect(shortLink.name).toBe('Siyah Bol Paça Pantolon');
+
+    const switched = recategorizeProduct(shortLink, 'Dış Giyim');
+    expect(switched.category).toBe('Dış Giyim');
+    expect(switched.shape).toBe('coat');
   });
 });

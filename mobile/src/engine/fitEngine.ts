@@ -1,7 +1,19 @@
 import { INITIAL_PRODUCTS } from '../data/products';
-import { BodyProfile, GarmentShape, Product, SizeKey, WardrobeCategory } from '../types/stylo';
+import {
+  BodyProfile,
+  GarmentShape,
+  Product,
+  SizeKey,
+  WardrobeCategory,
+} from '../types/stylo';
 
-export function getAdjustedScore(product: Product, sizeKey: SizeKey, profile: BodyProfile): number {
+export type SelectableCategory = Exclude<WardrobeCategory, 'Tümü'>;
+
+export function getAdjustedScore(
+  product: Product,
+  sizeKey: SizeKey,
+  profile: BodyProfile
+): number {
   let base = product.sizes[sizeKey].score;
 
   if (profile.fitPref === 'Rahat' && sizeKey === 'L') {
@@ -32,7 +44,10 @@ export function getAdjustedScore(product: Product, sizeKey: SizeKey, profile: Bo
   return Math.round(base);
 }
 
-export function getRecommendedSizeForProfile(product: Product, profile: BodyProfile): SizeKey {
+export function getRecommendedSizeForProfile(
+  product: Product,
+  profile: BodyProfile
+): SizeKey {
   const sizes: SizeKey[] = ['S', 'M', 'L'];
   let best: SizeKey = product.recommendedSize;
   let bestScore = -1;
@@ -47,106 +62,289 @@ export function getRecommendedSizeForProfile(product: Product, profile: BodyProf
   return best;
 }
 
-function detectMarketplace(url: string): string {
-  const lower = url.toLowerCase();
-  if (lower.includes('trendyol')) return 'Trendyol';
-  if (lower.includes('hepsiburada')) return 'Hepsiburada';
+/**
+ * Normalizes Turkish characters and URL-encoded strings to lowercase ASCII
+ * for reliable keyword matching across marketplace links.
+ */
+export function normalizeForMatching(input: string): string {
+  let decoded = input;
+  try {
+    decoded = decodeURIComponent(input);
+  } catch {
+    // Keep raw string if malformed URI encoding
+  }
+  return decoded
+    .toLowerCase()
+    .replace(/ı/g, 'i')
+    .replace(/İ/g, 'i')
+    .replace(/ş/g, 's')
+    .replace(/ğ/g, 'g')
+    .replace(/ü/g, 'u')
+    .replace(/ö/g, 'o')
+    .replace(/ç/g, 'c');
+}
+
+export function isValidProductUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+
+  const withScheme = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+
+  // Reject plain words without a domain dot or spaces
+  if (/\s/.test(trimmed)) return false;
+  return /^https?:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(withScheme);
+}
+
+export function normalizeProductUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+export function detectMarketplace(url: string): string {
+  const lower = normalizeForMatching(url);
+  if (lower.includes('trendyol') || lower.includes('ty.gl')) return 'Trendyol';
+  if (lower.includes('hepsiburada') || lower.includes('hb.biz')) return 'Hepsiburada';
   if (lower.includes('zara')) return 'Zara';
   if (lower.includes('mango')) return 'Mango';
+  if (lower.includes('bershka')) return 'Bershka';
+  if (lower.includes('stradivarius')) return 'Stradivarius';
+  if (lower.includes('pullandbear')) return 'Pull&Bear';
   if (lower.includes('boyner')) return 'Boyner';
   if (lower.includes('mavi')) return 'Mavi';
+  if (lower.includes('koton')) return 'Koton';
+  if (lower.includes('defacto')) return 'DeFacto';
   if (lower.includes('lcw') || lower.includes('lcwaikiki')) return 'LC Waikiki';
+  if (lower.includes('n11')) return 'n11';
+  if (lower.includes('amazon')) return 'Amazon';
+  if (lower.includes('hm.com')) return 'H&M';
   return 'Pazaryeri';
 }
 
-function slugToTitle(slug: string): string {
-  const cleaned = slug
-    .replace(/https?:\/\/[^/]+\//i, '')
-    .replace(/\?.*$/, '')
+function extractSlugSegment(url: string): string {
+  let decoded = url;
+  try {
+    decoded = decodeURIComponent(url);
+  } catch {
+    // keep raw
+  }
+
+  const cleanedPath = decoded
+    .replace(/^https?:\/\/[^/]+\/?/i, '')
+    .replace(/[?#].*$/, '')
     .replace(/-p-\d+.*$/i, '')
-    .replace(/\.(html|htm|php)$/i, '')
-    .split('/')
-    .filter(Boolean)
-    .pop();
+    .replace(/\.(html|htm|php)$/i, '');
 
-  if (!cleaned) return 'Analiz Edilen Pazaryeri Ürünü';
+  const segments = cleanedPath.split('/').filter(Boolean);
+  if (segments.length === 0) return '';
 
-  const words = cleaned
+  // Pick the most descriptive path segment (avoid generic IDs or 'tr' / 'urun')
+  const candidates = segments.filter(
+    (seg) =>
+      seg.length > 2 &&
+      !/^\d+$/.test(seg) &&
+      !/^(tr|en|p|c|sr|urun|product|detay|kadin|erkek|giyim)$/i.test(seg)
+  );
+  return candidates.length > 0 ? candidates[candidates.length - 1] : segments[segments.length - 1];
+}
+
+function slugToTitle(url: string, categoryHint?: SelectableCategory): string {
+  const segment = extractSlugSegment(url);
+  if (!segment) {
+    if (categoryHint === 'Alt Giyim') return 'Pazaryeri Pantolon / Alt Giyim';
+    if (categoryHint === 'Dış Giyim') return 'Pazaryeri Dış Giyim Ürünü';
+    if (categoryHint === 'Elbise') return 'Pazaryeri Elbise';
+    if (categoryHint === 'Üst Giyim') return 'Pazaryeri Üst Giyim Ürünü';
+    return 'Analiz Edilen Pazaryeri Ürünü';
+  }
+
+  const words = segment
     .split(/[-_]+/)
     .filter((w) => w.length > 1 && !/^\d+$/.test(w))
-    .slice(0, 5)
+    .slice(0, 6)
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 
   return words.length > 0 ? words.join(' ') : 'Seçili Pazaryeri Parçası';
 }
 
+export function detectColorFromText(normalized: string): {
+  colorHex: string;
+  accentHex: string;
+} | null {
+  if (/\b(siyah|black|antrasit)\b/.test(normalized)) {
+    return { colorHex: '#252927', accentHex: '#E3E6E4' };
+  }
+  if (/\b(beyaz|ekru|krem|ivory|white)\b/.test(normalized)) {
+    return { colorHex: '#E7E2D8', accentHex: '#F7F4EE' };
+  }
+  if (/\b(bej|tas|kum|vizon|camel|beige|khaki|haki)\b/.test(normalized)) {
+    return { colorHex: '#9C8265', accentHex: '#EDE4D7' };
+  }
+  if (/\b(kahve|taba|chocolate|brown)\b/.test(normalized)) {
+    return { colorHex: '#6F4E37', accentHex: '#EDE0D4' };
+  }
+  if (/\b(lacivert|navy)\b/.test(normalized)) {
+    return { colorHex: '#1F3047', accentHex: '#DCE3EC' };
+  }
+  if (/\b(mavi|denim|indigo|blue)\b/.test(normalized)) {
+    return { colorHex: '#3A5A78', accentHex: '#DCE8F2' };
+  }
+  if (/\b(yesil|zeytin|haki|green|mint|ada)\b/.test(normalized)) {
+    return { colorHex: '#2D6A4F', accentHex: '#D8F3DC' };
+  }
+  if (/\b(gri|melanj|grey|gray)\b/.test(normalized)) {
+    return { colorHex: '#6B7270', accentHex: '#E4E7E6' };
+  }
+  if (/\b(bordo|kirmizi|burgundy|red)\b/.test(normalized)) {
+    return { colorHex: '#7A2E34', accentHex: '#F2E0E2' };
+  }
+  if (/\b(pembe|pudra|pink|fusya)\b/.test(normalized)) {
+    return { colorHex: '#C27E91', accentHex: '#F7E6EB' };
+  }
+  return null;
+}
+
+export function categoryToTemplate(category: SelectableCategory): {
+  shape: GarmentShape;
+  template: Product;
+} {
+  switch (category) {
+    case 'Elbise':
+      return { shape: 'dress', template: INITIAL_PRODUCTS[0] };
+    case 'Dış Giyim':
+      return { shape: 'coat', template: INITIAL_PRODUCTS[1] };
+    case 'Alt Giyim':
+      return { shape: 'jeans', template: INITIAL_PRODUCTS[2] };
+    case 'Üst Giyim':
+    default:
+      return { shape: 'blazer', template: INITIAL_PRODUCTS[3] };
+  }
+}
+
+export function detectCategoryFromText(text: string): SelectableCategory | null {
+  const norm = normalizeForMatching(text);
+  // Check slug tokens with separators replaced by spaces for exact word matching
+  const tokenized = ` ${norm.replace(/[^a-z0-9]+/g, ' ')} `;
+
+  // 1. Alt Giyim (check first so e.g. "kumas-pantolon", "ceket-boyu-etek", "yuksek-bel-jean" never fall into jacket!)
+  if (
+    /\b(pantolon|pant|pants|trouser|trousers|jean|jeans|denim|kot|momjean|esofman|jogger|joggers|kargo|cargo|palazzo|culotte|chino|chinos|tayt|legging|leggings|sort|shorts|capri|kapri|salopet|paca|havuc|flare|straight|skinny|baggy|wide\s*leg|kumas\s*pantolon)\b/.test(
+      tokenized
+    )
+  ) {
+    return 'Alt Giyim';
+  }
+
+  // 2. Elbise
+  if (
+    /\b(elbise|dress|dresses|tulum|jumpsuit|abiye|kaftan|midi\s*elbise|maxi\s*elbise|mini\s*elbise)\b/.test(
+      tokenized
+    )
+  ) {
+    return 'Elbise';
+  }
+
+  // 3. Dış Giyim
+  if (
+    /\b(kaban|mont|trenckot|trench|palto|pardosu|coat|parka|yagmurluk|sismemont|sisme|puffer|yelek|vest|panço|panco|kurk|pelus)\b/.test(
+      tokenized
+    )
+  ) {
+    return 'Dış Giyim';
+  }
+
+  // 4. Üst Giyim
+  if (
+    /\b(ceket|blazer|gomlek|shirt|bluz|blouse|kazak|sweater|triko|knit|tisort|tshirt|t\s*shirt|sweatshirt|hoodie|hirka|cardigan|atlet|bustiyer|crop|tunik|polo|suveter|bodysuit|top)\b/.test(
+      tokenized
+    )
+  ) {
+    return 'Üst Giyim';
+  }
+
+  return null;
+}
+
+export function recategorizeProduct(
+  product: Product,
+  nextCategory: SelectableCategory
+): Product {
+  const { shape, template } = categoryToTemplate(nextCategory);
+  return {
+    ...product,
+    category: nextCategory,
+    shape,
+    fitType: template.fitType,
+    stretch: template.stretch,
+    fabric: template.fabric,
+    warnings: template.warnings,
+    sizes: template.sizes,
+    complements: template.complements,
+    combinability: template.combinability,
+    recommendedSize: template.recommendedSize,
+  };
+}
+
 export function resolveProductFromInput(
   rawUrl: string,
   existingProducts: Product[],
-  screenshotUri?: string
+  screenshotUri?: string,
+  overrideCategory?: SelectableCategory | null,
+  customTitle?: string
 ): Product {
   const trimmed = rawUrl.trim();
-  const lower = trimmed.toLowerCase();
+  const normalizedUrl = trimmed ? normalizeProductUrl(trimmed) : '';
+  const lowerUrl = normalizedUrl.toLowerCase();
 
-  // Check if URL matches an existing product directly
-  if (trimmed) {
+  // Exact match against already-known products (only when user hasn't forced a different category)
+  if (trimmed && !overrideCategory) {
     const exactMatch = existingProducts.find(
       (p) =>
-        (p.sourceUrl && p.sourceUrl.toLowerCase() === lower) ||
-        lower.includes(p.id)
+        p.sourceUrl &&
+        normalizeProductUrl(p.sourceUrl).toLowerCase() === lowerUrl
     );
     if (exactMatch) {
       return screenshotUri ? { ...exactMatch, screenshotUri } : exactMatch;
     }
   }
 
-  if (!trimmed && !screenshotUri) {
-    return existingProducts[0];
-  }
+  const slugText = trimmed ? extractSlugSegment(normalizedUrl) : '';
+  const combinedForDetection = `${customTitle || ''} ${slugText} ${normalizedUrl}`;
+  const detectedCategory =
+    overrideCategory || detectCategoryFromText(combinedForDetection) || 'Alt Giyim';
 
-  // Infer garment category & shape deterministically from URL keywords
-  let shape: GarmentShape = 'blazer';
-  let category: Exclude<WardrobeCategory, 'Tümü'> = 'Üst Giyim';
-  let template = INITIAL_PRODUCTS[3]; // blazer fallback
+  const { shape, template } = categoryToTemplate(detectedCategory);
+  const marketplace = trimmed ? detectMarketplace(normalizedUrl) : 'Ekran Görüntüsü';
+  const title =
+    customTitle && customTitle.trim().length > 0
+      ? customTitle.trim()
+      : trimmed
+      ? slugToTitle(normalizedUrl, detectedCategory)
+      : `Ekran Görüntüsü · ${detectedCategory}`;
 
-  if (/(elbise|dress|etek|tulum)/i.test(lower)) {
-    shape = 'dress';
-    category = 'Elbise';
-    template = INITIAL_PRODUCTS[0];
-  } else if (/(kaban|mont|trenckot|palto|pardosu|coat)/i.test(lower)) {
-    shape = 'coat';
-    category = 'Dış Giyim';
-    template = INITIAL_PRODUCTS[1];
-  } else if (/(jean|pantolon|denim|sort|tayt)/i.test(lower)) {
-    shape = 'jeans';
-    category = 'Alt Giyim';
-    template = INITIAL_PRODUCTS[2];
-  } else if (/(ceket|blazer|gomlek|kazak|triko|tisort|bluz)/i.test(lower)) {
-    shape = 'blazer';
-    category = 'Üst Giyim';
-    template = INITIAL_PRODUCTS[3];
-  } else if (screenshotUri && !trimmed) {
-    // Screenshot-only analysis defaults to current template or smart dress entry
-    return {
-      ...INITIAL_PRODUCTS[0],
-      id: `ekran-${Date.now()}`,
-      name: 'Ekran Görüntüsü Ürünü',
-      screenshotUri,
-    };
-  }
+  const colorMatch = detectColorFromText(
+    normalizeForMatching(`${customTitle || ''} ${slugText}`)
+  );
 
-  const marketplace = detectMarketplace(trimmed);
-  const title = slugToTitle(trimmed);
-  const id = `custom-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString().slice(-4)}`;
+  const safeIdBase = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 28);
 
   return {
     ...template,
-    id,
+    id: `custom-${safeIdBase || 'urun'}-${Date.now().toString().slice(-4)}`,
     name: title,
     marketplace,
-    category,
+    category: detectedCategory,
     shape,
-    sourceUrl: trimmed || undefined,
+    colorHex: colorMatch ? colorMatch.colorHex : template.colorHex,
+    accentHex: colorMatch ? colorMatch.accentHex : template.accentHex,
+    sourceUrl: normalizedUrl || undefined,
     screenshotUri,
+    price: trimmed ? 'Pazaryerinde Güncel' : 'Kullanıcı Yüklemesi',
   };
 }

@@ -471,6 +471,12 @@ export function VtonStudioFigure({
   height: number;
   userPhotoUri?: string | null;
 }) {
+  const [photoFailed, setPhotoFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setPhotoFailed(false);
+  }, [userPhotoUri]);
+
   const gradTop = isAfter ? colors.vtonAfterTop : colors.vtonBeforeTop;
   const gradBottom = isAfter ? colors.vtonAfterBottom : colors.vtonBeforeBottom;
 
@@ -547,10 +553,15 @@ export function VtonStudioFigure({
     );
   };
 
-  if (userPhotoUri) {
+  if (userPhotoUri && !photoFailed) {
     return (
       <View style={[styles.vtonContainer, { width, height, backgroundColor: gradTop }]}>
-        <Image source={{ uri: userPhotoUri }} style={styles.userFullPhoto} resizeMode="cover" />
+        <Image
+          source={{ uri: userPhotoUri }}
+          style={styles.userFullPhoto}
+          resizeMode="cover"
+          onError={() => setPhotoFailed(true)}
+        />
         {isAfter && (
           <View style={styles.userPhotoOverlay}>
             <Svg width={width * 0.72} height={height * 0.88} viewBox="0 0 240 340" fill="none">
