@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 
 export interface SafeImageResult {
   uri: string | null;
@@ -8,13 +8,17 @@ export interface SafeImageResult {
   errorMessage: string | null;
 }
 
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function askUserPermissionConsent(title: string, message: string): Promise<boolean> {
   return new Promise((resolve) => {
     let settled = false;
     const done = (value: boolean) => {
       if (!settled) {
         settled = true;
-        resolve(value);
+        // Give Android time to fully dismiss the AlertDialog before launching
+        // an ActivityResult intent (camera/gallery/permission dialog).
+        setTimeout(() => resolve(value), Platform.OS === 'android' ? 280 : 50);
       }
     };
 
@@ -48,9 +52,41 @@ function promptOpenSettings(title: string, message: string): void {
   );
 }
 
+function formatError(err: unknown): string {
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return '';
+}
+
+function toResult(result: ImagePicker.ImagePickerResult, fallbackPrefix: string): SafeImageResult {
+  if (result.canceled || !result.assets || result.assets.length === 0) {
+    return { uri: null, fileName: null, cancelled: true, errorMessage: null };
+  }
+
+  const asset = result.assets[0];
+  if (!asset.uri) {
+    return {
+      uri: null,
+      fileName: null,
+      cancelled: false,
+      errorMessage: 'Seçilen görsel okunamadı, lütfen başka bir fotoğraf deneyin.',
+    };
+  }
+
+  const fallbackName = asset.uri.split('/').pop() || `${fallbackPrefix}_${Date.now()}.jpg`;
+  return {
+    uri: asset.uri,
+    fileName: asset.fileName || fallbackName,
+    cancelled: false,
+    errorMessage: null,
+  };
+}
+
 /**
- * Always displays an explicit "İzin Ver" / "İzin Verme" prompt before
- * requesting OS permission and opening the device gallery.
+ * Displays an explicit "İzin Ver" / "İzin Verme" prompt, waits for the Android
+ * Activity to resume cleanly, then opens the Gallery (Photo Picker with legacy
+ * GET_CONTENT fallback for custom ROMs / older Android).
  */
 export async function pickImageFromGallery(): Promise<SafeImageResult> {
   const userApproved = await askUserPermissionConsent(
@@ -59,32 +95,11 @@ export async function pickImageFromGallery(): Promise<SafeImageResult> {
   );
 
   if (!userApproved) {
-    return {
-      uri: null,
-      fileName: null,
-      cancelled: true,
-      errorMessage: null,
-    };
+    return { uri: null, fileName: null, cancelled: true, errorMessage: null };
   }
 
+  // Attempt 1: System Photo Picker (Android 11+ / iOS) without blocking on storage permission.
   try {
-    // Request OS media permission explicitly first
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    const granted = perm.granted || perm.accessPrivileges === 'limited';
-
-    if (!granted && !perm.canAskAgain) {
-      promptOpenSettings(
-        'Galeri İzni Kapalı',
-        'Galeri erişimi cihaz ayarlarından kapatılmış. Ayarlar > Uygulamalar > StyloAI > İzinler bölümünden galeri iznini açabilirsiniz.'
-      );
-      return {
-        uri: null,
-        fileName: null,
-        cancelled: false,
-        errorMessage: 'Galeri izni cihaz ayarlarından kapalı.',
-      };
-    }
-
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: false,
@@ -93,41 +108,59 @@ export async function pickImageFromGallery(): Promise<SafeImageResult> {
       base64: false,
       selectionLimit: 1,
     });
+    return toResult(result, 'styloai_galeri');
+  } catch (firstErr) {
+    // Attempt 2: Request explicit media library permission and retry with legacy gallery intent.
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const granted = perm.granted || perm.accessPrivileges === 'limited';
 
-    if (result.canceled || !result.assets || result.assets.length === 0) {
-      return { uri: null, fileName: null, cancelled: true, errorMessage: null };
-    }
+      if (!granted) {
+        if (!perm.canAskAgain) {
+          promptOpenSettings(
+            'Galeri İzni Kapalı',
+            'Galeri erişimi cihaz ayarlarından kapatılmış. Ayarlar > Uygulamalar > StyloAI > İzinler bölümünden galeri iznini açabilirsiniz.'
+          );
+        }
+        return {
+          uri: null,
+          fileName: null,
+          cancelled: false,
+          errorMessage: 'Galeri izni verilmedi.',
+        };
+      }
 
-    const asset = result.assets[0];
-    if (!asset.uri) {
+      if (Platform.OS === 'android') {
+        await wait(250);
+      }
+
+      const retry = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.85,
+        exif: false,
+        base64: false,
+        legacy: true,
+      });
+      return toResult(retry, 'styloai_galeri');
+    } catch (secondErr) {
+      const detail = formatError(secondErr) || formatError(firstErr);
       return {
         uri: null,
         fileName: null,
         cancelled: false,
-        errorMessage: 'Seçilen görsel okunamadı, lütfen başka bir fotoğraf deneyin.',
+        errorMessage: detail
+          ? `Galeri açılamadı: ${detail}`
+          : 'Galeri açılamadı. Lütfen cihaz izinlerini kontrol edip tekrar deneyin.',
       };
     }
-
-    const fallbackName = asset.uri.split('/').pop() || 'styloai_foto.jpg';
-    return {
-      uri: asset.uri,
-      fileName: asset.fileName || fallbackName,
-      cancelled: false,
-      errorMessage: null,
-    };
-  } catch {
-    return {
-      uri: null,
-      fileName: null,
-      cancelled: false,
-      errorMessage: 'Galeri açılamadı. Lütfen cihaz izinlerini kontrol edip tekrar deneyin.',
-    };
   }
 }
 
 /**
- * Always displays an explicit "İzin Ver" / "İzin Verme" prompt before
- * requesting OS camera permission and opening the device camera.
+ * Displays an explicit "İzin Ver" / "İzin Verme" prompt, requests OS camera
+ * permission, waits for the Android permission dialog to fully dismiss, then
+ * launches the device camera.
  */
 export async function takePhotoWithCamera(): Promise<SafeImageResult> {
   const userApproved = await askUserPermissionConsent(
@@ -136,66 +169,54 @@ export async function takePhotoWithCamera(): Promise<SafeImageResult> {
   );
 
   if (!userApproved) {
-    return {
-      uri: null,
-      fileName: null,
-      cancelled: true,
-      errorMessage: null,
-    };
+    return { uri: null, fileName: null, cancelled: true, errorMessage: null };
   }
 
   try {
-    const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) {
-      if (!perm.canAskAgain) {
-        promptOpenSettings(
-          'Kamera İzni Kapalı',
-          'Kamera erişimi cihaz ayarlarından kapatılmış. Ayarlar > Uygulamalar > StyloAI > İzinler bölümünden kamera iznini açabilirsiniz.'
-        );
+    const current = await ImagePicker.getCameraPermissionsAsync();
+    let granted = current.granted;
+
+    if (!granted) {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      granted = perm.granted;
+      if (!granted) {
+        if (!perm.canAskAgain) {
+          promptOpenSettings(
+            'Kamera İzni Kapalı',
+            'Kamera erişimi cihaz ayarlarından kapatılmış. Ayarlar > Uygulamalar > StyloAI > İzinler bölümünden kamera iznini açabilirsiniz.'
+          );
+        }
+        return {
+          uri: null,
+          fileName: null,
+          cancelled: false,
+          errorMessage: 'Kamera izni verilmedi.',
+        };
       }
-      return {
-        uri: null,
-        fileName: null,
-        cancelled: false,
-        errorMessage: 'Kamera izni verilmedi.',
-      };
+      // Wait for Android system permission dialog to fully finish closing
+      if (Platform.OS === 'android') {
+        await wait(300);
+      }
     }
 
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ['images'],
-      cameraType: ImagePicker.CameraType.back,
       allowsEditing: false,
       quality: 0.85,
       exif: false,
       base64: false,
     });
 
-    if (result.canceled || !result.assets || result.assets.length === 0) {
-      return { uri: null, fileName: null, cancelled: true, errorMessage: null };
-    }
-
-    const asset = result.assets[0];
-    if (!asset.uri) {
-      return {
-        uri: null,
-        fileName: null,
-        cancelled: false,
-        errorMessage: 'Çekilen fotoğraf kaydedilemedi, lütfen tekrar deneyin.',
-      };
-    }
-
-    return {
-      uri: asset.uri,
-      fileName: asset.fileName || `styloai_kamera_${Date.now()}.jpg`,
-      cancelled: false,
-      errorMessage: null,
-    };
-  } catch {
+    return toResult(result, 'styloai_kamera');
+  } catch (err) {
+    const detail = formatError(err);
     return {
       uri: null,
       fileName: null,
       cancelled: false,
-      errorMessage: 'Kamera açılamadı. Lütfen cihaz izinlerini kontrol edip tekrar deneyin.',
+      errorMessage: detail
+        ? `Kamera açılamadı: ${detail}`
+        : 'Kamera açılamadı. Lütfen cihaz izinlerini kontrol edip tekrar deneyin.',
     };
   }
 }

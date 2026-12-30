@@ -115,6 +115,7 @@ describe('StyloAI Deterministic Fit Engine', () => {
 
     for (let i = 0; i < poolSize; i++) {
       const look = getOutfitLookForProduct(pants, i);
+      expect(look.items).toHaveLength(3);
       for (const item of look.items) {
         expect((item.url || '').toLowerCase()).not.toContain('pinterest');
       }
