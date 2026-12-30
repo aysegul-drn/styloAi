@@ -57,16 +57,16 @@ export function CabinScreen({
   const monthlyPct = (quota.monthlyRemaining / quota.monthlyTotal) * 100;
 
   const handleOpenMarketplace = async (c: ComplementItem) => {
-    onShowSnackbar(`${c.store} pazaryeri bağlantısına yönlendiriliyor (Affiliate).`);
-    if (c.url) {
-      try {
-        const supported = await Linking.canOpenURL(c.url);
-        if (supported) {
-          await Linking.openURL(c.url);
-        }
-      } catch {
-        // Fallback to snackbar notification only
-      }
+    const targetUrl =
+      c.url && /^https?:\/\//i.test(c.url)
+        ? c.url
+        : `https://www.trendyol.com/sr?q=${encodeURIComponent(c.name)}`;
+
+    try {
+      await Linking.openURL(targetUrl);
+      onShowSnackbar(`${c.store} pazaryerinde açılıyor...`);
+    } catch {
+      onShowSnackbar(`${c.store} bağlantısı açılamadı. Tarayıcı ayarlarını kontrol edin.`);
     }
   };
 

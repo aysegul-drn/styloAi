@@ -14,24 +14,34 @@ module.exports = function withAndroidShareAndLan(config) {
     const queriesObj = manifest.queries[0] || { intent: [] };
     queriesObj.intent = queriesObj.intent || [];
 
-    const ensureQueryIntent = (actionName, mimeType) => {
-      const exists = queriesObj.intent.some((item) =>
-        (item.action || []).some((a) => a.$ && a.$['android:name'] === actionName)
+    const ensureQueryIntent = (actionName, options = {}) => {
+      const exists = queriesObj.intent.some(
+        (item) =>
+          (item.action || []).some((a) => a.$ && a.$['android:name'] === actionName) &&
+          (!options.scheme ||
+            (item.data || []).some((d) => d.$ && d.$['android:scheme'] === options.scheme)) &&
+          (!options.mimeType ||
+            (item.data || []).some((d) => d.$ && d.$['android:mimeType'] === options.mimeType))
       );
       if (!exists) {
         const entry = {
           action: [{ $: { 'android:name': actionName } }],
         };
-        if (mimeType) {
-          entry.data = [{ $: { 'android:mimeType': mimeType } }];
+        if (options.mimeType || options.scheme) {
+          const dataAttrs = {};
+          if (options.mimeType) dataAttrs['android:mimeType'] = options.mimeType;
+          if (options.scheme) dataAttrs['android:scheme'] = options.scheme;
+          entry.data = [{ $: dataAttrs }];
         }
         queriesObj.intent.push(entry);
       }
     };
 
     ensureQueryIntent('android.media.action.IMAGE_CAPTURE');
-    ensureQueryIntent('android.intent.action.GET_CONTENT', 'image/*');
-    ensureQueryIntent('android.intent.action.PICK', 'image/*');
+    ensureQueryIntent('android.intent.action.GET_CONTENT', { mimeType: 'image/*' });
+    ensureQueryIntent('android.intent.action.PICK', { mimeType: 'image/*' });
+    ensureQueryIntent('android.intent.action.VIEW', { scheme: 'https' });
+    ensureQueryIntent('android.intent.action.VIEW', { scheme: 'http' });
     manifest.queries[0] = queriesObj;
 
     // Cap READ_EXTERNAL_STORAGE to API 32 so Android 13+ uses READ_MEDIA_IMAGES / Photo Picker cleanly
