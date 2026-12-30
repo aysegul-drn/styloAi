@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "StyloAI",
+    "slug": "styloai",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": false,
+    "scheme": "styloai",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1B4332"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.styloai.app"
+    },
+    "android": {
+      "package": "com.styloai.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1B4332"
+      },
+      "permissions": [
+        "android.permission.INTERNET"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "styloai"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "./plugins/withAndroidShareAndLan",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "StyloAI ürün ekran görüntüsü ve sanal giydirme fotoğrafı seçebilmek için galeri iznine ihtiyaç duyar.",
+          "cameraPermission": "StyloAI tam boy fotoğraf çekebilmek için kamera iznine ihtiyaç duyar."
+        }
+      ]
+    ]
+  }
+}
