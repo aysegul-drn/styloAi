@@ -1,12 +1,47 @@
 const { withAndroidManifest } = require('expo/config-plugins');
 
 /**
- * Adds Android Share Sheet (ACTION_SEND for text/plain URLs) and
- * usesCleartextTraffic="true" (for local FastAPI LAN testing) to AndroidManifest.xml.
+ * Adds Android Share Sheet (ACTION_SEND for text/plain URLs),
+ * camera/gallery package visibility <queries> for Android 11+,
+ * maxSdkVersion on READ_EXTERNAL_STORAGE, and usesCleartextTraffic="true".
  */
 module.exports = function withAndroidShareAndLan(config) {
   return withAndroidManifest(config, (modConfig) => {
     const manifest = modConfig.modResults.manifest;
+
+    // Ensure Android 11+ can discover Camera & Gallery apps
+    manifest.queries = manifest.queries || [];
+    const queriesObj = manifest.queries[0] || { intent: [] };
+    queriesObj.intent = queriesObj.intent || [];
+
+    const ensureQueryIntent = (actionName, mimeType) => {
+      const exists = queriesObj.intent.some((item) =>
+        (item.action || []).some((a) => a.$ && a.$['android:name'] === actionName)
+      );
+      if (!exists) {
+        const entry = {
+          action: [{ $: { 'android:name': actionName } }],
+        };
+        if (mimeType) {
+          entry.data = [{ $: { 'android:mimeType': mimeType } }];
+        }
+        queriesObj.intent.push(entry);
+      }
+    };
+
+    ensureQueryIntent('android.media.action.IMAGE_CAPTURE');
+    ensureQueryIntent('android.intent.action.GET_CONTENT', 'image/*');
+    ensureQueryIntent('android.intent.action.PICK', 'image/*');
+    manifest.queries[0] = queriesObj;
+
+    // Cap READ_EXTERNAL_STORAGE to API 32 so Android 13+ uses READ_MEDIA_IMAGES / Photo Picker cleanly
+    manifest['uses-permission'] = manifest['uses-permission'] || [];
+    for (const perm of manifest['uses-permission']) {
+      if (perm.$ && perm.$['android:name'] === 'android.permission.READ_EXTERNAL_STORAGE') {
+        perm.$['android:maxSdkVersion'] = '32';
+      }
+    }
+
     const app = manifest.application && manifest.application[0];
     if (!app) {
       return modConfig;

@@ -1,4 +1,5 @@
 import { INITIAL_PRODUCTS } from '../src/data/products';
+import { getOutfitLookForProduct, getOutfitPoolSize } from '../src/data/outfitCatalog';
 import {
   detectCategoryFromText,
   getAdjustedScore,
@@ -97,5 +98,26 @@ describe('StyloAI Deterministic Fit Engine', () => {
     const switched = recategorizeProduct(shortLink, 'Dış Giyim');
     expect(switched.category).toBe('Dış Giyim');
     expect(switched.shape).toBe('coat');
+  });
+
+  it('cycles varied outfit recommendations with zero Pinterest URLs', () => {
+    const pants = resolveProductFromInput(
+      'https://www.trendyol.com/kadin-siyah-kumas-pantolon-p-12345',
+      INITIAL_PRODUCTS
+    );
+    const poolSize = getOutfitPoolSize('Alt Giyim');
+    expect(poolSize).toBeGreaterThanOrEqual(3);
+
+    const look0 = getOutfitLookForProduct(pants, 0);
+    const look1 = getOutfitLookForProduct(pants, 1);
+    expect(look0.styleName).not.toBe(look1.styleName);
+    expect(look0.items[0].name).not.toBe(look1.items[0].name);
+
+    for (let i = 0; i < poolSize; i++) {
+      const look = getOutfitLookForProduct(pants, i);
+      for (const item of look.items) {
+        expect((item.url || '').toLowerCase()).not.toContain('pinterest');
+      }
+    }
   });
 });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
 import { FlagIcon, PlayIcon, ShoppingBagIcon } from '../components/SvgIllustrations';
+import { getOutfitLookForProduct } from '../data/outfitCatalog';
 import { ThemeColors } from '../theme/colors';
 import { ComplementItem, Product, QuotaState, SizeKey } from '../types/stylo';
 
@@ -46,6 +47,12 @@ export function CabinScreen({
   onShowSnackbar,
   userPhotoUri,
 }: CabinScreenProps) {
+  const [lookIndex, setLookIndex] = useState(0);
+  useEffect(() => {
+    setLookIndex(0);
+  }, [product.id]);
+
+  const activeLook = getOutfitLookForProduct(product, lookIndex);
   const dailyPct = (quota.dailyRemaining / quota.dailyTotal) * 100;
   const monthlyPct = (quota.monthlyRemaining / quota.monthlyTotal) * 100;
 
@@ -225,19 +232,38 @@ export function CabinScreen({
         </Pressable>
       </View>
 
-      {/* HSL Compatible Outfit Suggestions */}
+      {/* Curated Dynamic Outfit Suggestions */}
       <View style={styles.complementsSection}>
         <View style={styles.complementsHeader}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
-            Bu Parçayla Uyumlu Kombinler
-          </Text>
-          <Text style={[styles.hslEngineLabel, { color: colors.textMuted }]}>
-            HSL Renk Motoru
-          </Text>
+          <View>
+            <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+              Bu Parçayla Uyumlu Kombinler
+            </Text>
+            <Text style={[styles.hslEngineLabel, { color: colors.primary }]}>
+              {activeLook.styleName} · {activeLook.moodTag}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              setLookIndex((prev) => prev + 1);
+              onShowSnackbar('Yeni stil kombini önerildi.');
+            }}
+            style={({ pressed }) => [
+              styles.reportBtn,
+              {
+                backgroundColor: colors.primarySoft,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.reportBtnText, { color: colors.primaryOnSoft }]}>
+              ↻ Farklı Kombin
+            </Text>
+          </Pressable>
         </View>
 
         <View style={styles.complementsList}>
-          {product.complements.map((c, idx) => (
+          {activeLook.items.map((c, idx) => (
             <View
               key={`${c.name}-${idx}`}
               style={[
