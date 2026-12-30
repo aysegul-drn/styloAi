@@ -2,7 +2,7 @@
 
 ## Durum
 - Aktif faz: 14 (Faz 0–14 teknik hazırlık tamamlandı; canlı bulut/Play/beta adımları bekleniyor)
-- Son tamamlanan task: F14-1..F14-9 (TLS 1.3 Nginx + `docker-compose.prod.yml` + R2 yaşam döngüsü + `deploy.yml` CI/rollback, imzalı `.aab` + R8 `mapping.txt` hattı `android-release.yml` ve `build.gradle.kts` env imzalama, Prometheus/Grafana alarm ve pano tanımları, Play politika/Data Safety, `tr-TR` mağaza vitrini/sürüm notları, iç test duman kontrol listesi, kapalı beta/triyaj kapısı ve `test_release_readiness_faz14.py`)
+- Son tamamlanan task: React Native (`mobile/`) Expo SDK 52 uygulamasının HTML prototipine birebir uyumlu 5 sekmeli arayüzü, `expo-asset`, Share Intent config eklentisi, `eas.json` APK profilleri ve `.github/workflows/react-native-apk.yml` CI hattı tamamlandı (`tsc --noEmit`, 4 Jest testi, Android Hermes bundle `1.97 MB` ve `test_release_readiness_faz14.py` geçti).
 
 ## Kararlar (değişmez)
 - Ortak hata zarfı: `{"error": {"code": "STR", "message": "tr", "request_id": "..."}}` + `X-Request-ID` başlığı.

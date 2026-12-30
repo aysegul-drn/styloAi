@@ -1,0 +1,92 @@
+name: React Native Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths:
+      - "mobile/**"
+      - ".github/workflows/react-native-apk.yml"
+  workflow_dispatch:
+    inputs:
+      build_variant:
+        description: "Android APK build variant (release or debug)"
+        required: false
+        default: "release"
+        type: choice
+        options:
+          - release
+          - debug
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Installable Android APK (React Native)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & Unit Tests
+        run: |
+          npm run typecheck
+          npm test -- --ci
+
+      - name: Generate native Android Gradle project (Expo Prebuild)
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build installable signed Android APK
+        env:
+          VARIANT: ${{ github.event.inputs.build_variant || 'release' }}
+        run: |
+          cd android
+          chmod +x ./gradlew
+          if [ "$VARIANT" = "debug" ]; then
+            ./gradlew assembleDebug --no-daemon --stacktrace
+            cp app/build/outputs/apk/debug/app-debug.apk ../../StyloAI-v1.0.0-android.apk
+          else
+            ./gradlew assembleRelease --no-daemon --stacktrace
+            cp app/build/outputs/apk/release/app-release.apk ../../StyloAI-v1.0.0-android.apk
+          fi
+
+      - name: Verify generated APK
+        working-directory: .
+        run: |
+          ls -lh StyloAI-v1.0.0-android.apk
+          test -s StyloAI-v1.0.0-android.apk
+
+      - name: Upload Android APK Artifact (Direct Phone Download)
+        uses: actions/upload-artifact@v4
+        with:
+          name: StyloAI-Android-APK
+          retention-days: 90
+          path: StyloAI-v1.0.0-android.apk

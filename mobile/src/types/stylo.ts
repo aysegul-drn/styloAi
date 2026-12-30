@@ -1,0 +1,67 @@
+export type TabKey = 'discover' | 'report' | 'cabin' | 'wardrobe' | 'profile';
+export type SizeKey = 'S' | 'M' | 'L';
+export type FitPreference = 'Dar' | 'Normal' | 'Rahat';
+export type WardrobeSubTab = 'items' | 'compare';
+export type WardrobeCategory = 'Tümü' | 'Üst Giyim' | 'Alt Giyim' | 'Dış Giyim' | 'Elbise';
+export type GarmentShape = 'dress' | 'coat' | 'jeans' | 'blazer';
+export type RegionTone = 'good' | 'warn' | 'neutral';
+
+export interface RegionFit {
+  name: string;
+  status: string;
+  pct: number;
+  tone: RegionTone;
+}
+
+export interface SizeDetail {
+  score: number;
+  label: string;
+  summary: string;
+  regions: RegionFit[];
+}
+
+export interface ComplementItem {
+  name: string;
+  store: string;
+  price: string;
+  hsl: string;
+  swatch: string;
+  url?: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  marketplace: string;
+  category: Exclude<WardrobeCategory, 'Tümü'>;
+  shape: GarmentShape;
+  price: string;
+  fabric: string;
+  stretch: string;
+  fitType: string;
+  colorHex: string;
+  accentHex: string;
+  recommendedSize: SizeKey;
+  sourceUrl?: string;
+  screenshotUri?: string;
+  warnings: string[];
+  sizes: Record<SizeKey, SizeDetail>;
+  complements: ComplementItem[];
+  combinability: string;
+}
+
+export interface BodyProfile {
+  height: number;
+  chest: number;
+  waist: number;
+  hip: number;
+  shoulder: number;
+  fitPref: FitPreference;
+}
+
+export interface QuotaState {
+  dailyRemaining: number;
+  dailyTotal: number;
+  monthlyRemaining: number;
+  monthlyTotal: number;
+}
