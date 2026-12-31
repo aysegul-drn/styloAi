@@ -14,7 +14,7 @@ import Svg, {
   Stop,
 } from 'react-native-svg';
 import { ThemeColors } from '../theme/colors';
-import { Product } from '../types/stylo';
+import { GarmentPlacement, GarmentShape, Product } from '../types/stylo';
 
 export function StyloLogoIcon({ size = 20, color = '#FFFFFF' }: { size?: number; color?: string }) {
   return (
@@ -363,6 +363,28 @@ export function SliderHandleIcon({ size = 18, color = '#FFFFFF' }: { size?: numb
   );
 }
 
+export function getDefaultAnatomicalZone(shape: GarmentShape): {
+  topPct: number;
+  widthPct: number;
+  heightPct: number;
+} {
+  switch (shape) {
+    case 'jeans':
+      // Alt Giyim: high-waist belt line down to ankles
+      return { topPct: 45, widthPct: 50, heightPct: 47 };
+    case 'dress':
+      // Elbise / Tulum: shoulder line down to calf/midi
+      return { topPct: 20, widthPct: 56, heightPct: 62 };
+    case 'coat':
+      // Dış Giyim: shoulder line down to knee
+      return { topPct: 19, widthPct: 60, heightPct: 60 };
+    case 'blazer':
+    default:
+      // Üst Giyim: collarbone/shoulder line to hip
+      return { topPct: 20, widthPct: 54, heightPct: 39 };
+  }
+}
+
 export function GarmentIllustration({
   product,
   width = 64,
@@ -372,10 +394,27 @@ export function GarmentIllustration({
   width?: number;
   height?: number;
 }) {
-  if (product.screenshotUri) {
+  const [imgError, setImgError] = React.useState(false);
+  const actualImageUri = product.screenshotUri || product.imageUri;
+
+  React.useEffect(() => {
+    setImgError(false);
+  }, [actualImageUri]);
+
+  if (actualImageUri && !imgError) {
     return (
-      <View style={[styles.screenshotThumbWrap, { width, height, backgroundColor: product.accentHex }]}>
-        <Image source={{ uri: product.screenshotUri }} style={styles.screenshotThumb} resizeMode="cover" />
+      <View
+        style={[
+          styles.screenshotThumbWrap,
+          { width, height, backgroundColor: '#FFFFFF', borderColor: 'rgba(23,33,28,0.08)', borderWidth: 1 },
+        ]}
+      >
+        <Image
+          source={{ uri: actualImageUri }}
+          style={styles.screenshotThumb}
+          resizeMode="contain"
+          onError={() => setImgError(true)}
+        />
       </View>
     );
   }
@@ -463,6 +502,8 @@ export function VtonStudioFigure({
   width,
   height,
   userPhotoUri,
+  placement,
+  showAlignOutline = false,
 }: {
   product: Product;
   isAfter: boolean;
@@ -470,21 +511,41 @@ export function VtonStudioFigure({
   width: number;
   height: number;
   userPhotoUri?: string | null;
+  placement?: GarmentPlacement;
+  showAlignOutline?: boolean;
 }) {
   const [photoFailed, setPhotoFailed] = React.useState(false);
+  const [productImgFailed, setProductImgFailed] = React.useState(false);
+
+  const actualProductImage = product.screenshotUri || product.imageUri;
 
   React.useEffect(() => {
     setPhotoFailed(false);
   }, [userPhotoUri]);
 
+  React.useEffect(() => {
+    setProductImgFailed(false);
+  }, [actualProductImage]);
+
   const gradTop = isAfter ? colors.vtonAfterTop : colors.vtonBeforeTop;
   const gradBottom = isAfter ? colors.vtonAfterBottom : colors.vtonBeforeBottom;
 
-  const renderGarmentOverlay = () => {
-    if (!isAfter) return null;
+  const dxPct = placement?.dxPct ?? 0;
+  const dyPct = placement?.dyPct ?? 0;
+  const scale = placement?.scale ?? 1;
+
+  const zone = getDefaultAnatomicalZone(product.shape);
+  const overlayWidth = width * (zone.widthPct / 100) * scale;
+  const overlayHeight = height * (zone.heightPct / 100) * scale;
+  const centerX = width * (0.5 + dxPct / 100);
+  const centerY = height * ((zone.topPct + zone.heightPct / 2) / 100 + dyPct / 100);
+  const overlayLeft = centerX - overlayWidth / 2;
+  const overlayTop = centerY - overlayHeight / 2;
+
+  const renderVectorGarmentInZone = () => {
     if (product.shape === 'dress') {
       return (
-        <G>
+        <Svg width="100%" height="100%" viewBox="72 94 96 172" preserveAspectRatio="xMidYMid meet">
           <Path
             d="M98 98 L112 114 L128 114 L142 98 L152 108 L143 152 L162 252 C136 260 104 260 78 252 L97 152 L88 108 Z"
             fill={product.colorHex}
@@ -498,12 +559,12 @@ export function VtonStudioFigure({
             strokeWidth={2.2}
             strokeLinecap="round"
           />
-        </G>
+        </Svg>
       );
     }
     if (product.shape === 'coat') {
       return (
-        <G>
+        <Svg width="100%" height="100%" viewBox="68 86 104 176" preserveAspectRatio="xMidYMid meet">
           <Path
             d="M88 96 L108 90 L120 118 L132 90 L152 96 L168 175 L154 180 L150 258 L90 258 L86 180 L72 175 Z"
             fill={product.colorHex}
@@ -516,12 +577,12 @@ export function VtonStudioFigure({
           <Circle cx="128" cy="154" r="3" fill="#EDE0D4" />
           <Circle cx="112" cy="180" r="3" fill="#EDE0D4" />
           <Circle cx="128" cy="180" r="3" fill="#EDE0D4" />
-        </G>
+        </Svg>
       );
     }
     if (product.shape === 'jeans') {
       return (
-        <G>
+        <Svg width="100%" height="100%" viewBox="86 146 68 140" preserveAspectRatio="xMidYMid meet">
           <Path
             d="M96 150 H144 L148 282 H125 L120 198 L115 282 H92 Z"
             fill={product.colorHex}
@@ -535,11 +596,11 @@ export function VtonStudioFigure({
             strokeOpacity={0.6}
             strokeWidth={1.5}
           />
-        </G>
+        </Svg>
       );
     }
     return (
-      <G>
+      <Svg width="100%" height="100%" viewBox="72 88 96 122" preserveAspectRatio="xMidYMid meet">
         <Path
           d="M90 96 L108 92 L120 122 L132 92 L150 96 L164 168 L150 172 L146 206 H94 L90 172 L76 168 Z"
           fill={product.colorHex}
@@ -549,29 +610,71 @@ export function VtonStudioFigure({
         <Path d="M108 92 L120 134 L132 92" fill="#FAF9F6" fillOpacity={0.45} />
         <Circle cx="114" cy="166" r="2.8" fill="#4A3720" />
         <Circle cx="126" cy="166" r="2.8" fill="#4A3720" />
-      </G>
+      </Svg>
+    );
+  };
+
+  const renderPositionedGarmentLayer = () => {
+    if (!isAfter) return null;
+    const hasRealProductImg = Boolean(actualProductImage && !productImgFailed);
+
+    return (
+      <View
+        pointerEvents="none"
+        style={[
+          styles.positionedGarmentBox,
+          {
+            left: overlayLeft,
+            top: overlayTop,
+            width: overlayWidth,
+            height: overlayHeight,
+          },
+          showAlignOutline && {
+            borderWidth: 1.5,
+            borderStyle: 'dashed',
+            borderColor: colors.primary,
+            backgroundColor: 'rgba(82, 183, 136, 0.08)',
+            borderRadius: 14,
+          },
+        ]}
+      >
+        {hasRealProductImg ? (
+          <Image
+            source={{ uri: actualProductImage! }}
+            style={styles.exactProductOverlayImage}
+            resizeMode="contain"
+            onError={() => setProductImgFailed(true)}
+          />
+        ) : (
+          renderVectorGarmentInZone()
+        )}
+      </View>
     );
   };
 
   if (userPhotoUri && !photoFailed) {
     return (
       <View style={[styles.vtonContainer, { width, height, backgroundColor: gradTop }]}>
+        {/* Soft blurred ambient backdrop so full-body portrait never looks cropped or letterboxed */}
         <Image
           source={{ uri: userPhotoUri }}
-          style={styles.userFullPhoto}
+          style={styles.userFullPhotoBackdrop}
           resizeMode="cover"
+          blurRadius={18}
+        />
+        {/* Full uncropped user body photo */}
+        <Image
+          source={{ uri: userPhotoUri }}
+          style={styles.userFullPhotoContain}
+          resizeMode="contain"
           onError={() => setPhotoFailed(true)}
         />
-        {isAfter && (
-          <View style={styles.userPhotoOverlay}>
-            <Svg width={width * 0.72} height={height * 0.88} viewBox="0 0 240 340" fill="none">
-              {renderGarmentOverlay()}
-            </Svg>
-          </View>
-        )}
+        {renderPositionedGarmentLayer()}
       </View>
     );
   }
+
+  const hasRealProductImg = Boolean(actualProductImage && !productImgFailed);
 
   return (
     <View style={[styles.vtonContainer, { width, height }]}>
@@ -614,11 +717,13 @@ export function VtonStudioFigure({
             strokeWidth={1.2}
           />
           <Path d="M98 154 H142 L144 276 H125 L120 198 L115 276 H96 Z" fill="#3A3F3C" />
-
-          {/* VTON Garment Overlay */}
-          {renderGarmentOverlay()}
         </G>
       </Svg>
+
+      {/* Positioned garment layer (uses actual product image when present, or aligned vector garment) */}
+      {isAfter && (hasRealProductImg || dxPct !== 0 || dyPct !== 0 || scale !== 1 || !hasRealProductImg)
+        ? renderPositionedGarmentLayer()
+        : null}
     </View>
   );
 }
@@ -661,24 +766,37 @@ const styles = StyleSheet.create({
   screenshotThumbWrap: {
     borderRadius: 14,
     overflow: 'hidden',
+    padding: 3,
   },
   screenshotThumb: {
     width: '100%',
     height: '100%',
+    borderRadius: 10,
   },
   vtonContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    position: 'relative',
   },
-  userFullPhoto: {
+  userFullPhotoBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    width: '100%',
+    height: '100%',
+    opacity: 0.32,
+  },
+  userFullPhotoContain: {
     width: '100%',
     height: '100%',
   },
-  userPhotoOverlay: {
-    ...StyleSheet.absoluteFillObject,
+  positionedGarmentBox: {
+    position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(27, 67, 50, 0.08)',
+  },
+  exactProductOverlayImage: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 10,
   },
 });

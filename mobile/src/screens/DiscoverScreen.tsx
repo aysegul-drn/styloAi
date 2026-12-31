@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -44,7 +45,8 @@ interface DiscoverScreenProps {
   onChangeCustomProductTitle: (title: string) => void;
   analysisError: string | null;
   uploadedScreenshotName: string | null;
-  onPickScreenshot: () => void;
+  uploadedScreenshotUri?: string;
+  onPickScreenshot: (crop?: boolean) => void;
   onClearScreenshot: () => void;
   onPasteClipboard: () => void;
   onFillSampleLink: (productId: string, url: string) => void;
@@ -65,6 +67,7 @@ export function DiscoverScreen({
   onChangeCustomProductTitle,
   analysisError,
   uploadedScreenshotName,
+  uploadedScreenshotUri,
   onPickScreenshot,
   onClearScreenshot,
   onPasteClipboard,
@@ -188,44 +191,79 @@ export function DiscoverScreen({
           </View>
         </View>
 
-        {/* Screenshot Upload / Share Intent Zone */}
-        <Pressable
-          onPress={onPickScreenshot}
-          style={({ pressed }) => [
-            styles.uploadZone,
-            {
-              backgroundColor: colors.bgSurfaceAlt,
-              borderColor: uploadedScreenshotName ? colors.primary : colors.borderSubtle,
-              transform: [{ scale: pressed ? 0.99 : 1 }],
-            },
-          ]}
-        >
-          <View style={[styles.uploadIconBox, { backgroundColor: colors.primarySoft }]}>
-            <ImageIcon size={20} color={colors.primaryOnSoft} />
-          </View>
-          <View style={styles.uploadTextCol}>
-            <Text
-              numberOfLines={1}
-              style={[styles.uploadTitle, { color: colors.textPrimary }]}
-            >
-              {uploadedScreenshotName || 'Ekran Görüntüsü Yükle (Share Intent)'}
+        {/* Product Image / Screenshot Upload Zone */}
+        <View style={{ gap: 8 }}>
+          <Pressable
+            onPress={() => onPickScreenshot(false)}
+            style={({ pressed }) => [
+              styles.uploadZone,
+              {
+                backgroundColor: colors.bgSurfaceAlt,
+                borderColor: uploadedScreenshotName ? colors.primary : colors.borderSubtle,
+                transform: [{ scale: pressed ? 0.99 : 1 }],
+              },
+            ]}
+          >
+            {uploadedScreenshotUri ? (
+              <Image
+                source={{ uri: uploadedScreenshotUri }}
+                style={{
+                  width: 48,
+                  height: 58,
+                  borderRadius: 10,
+                  backgroundColor: '#FFFFFF',
+                }}
+                resizeMode="contain"
+              />
+            ) : (
+              <View style={[styles.uploadIconBox, { backgroundColor: colors.primarySoft }]}>
+                <ImageIcon size={20} color={colors.primaryOnSoft} />
+              </View>
+            )}
+            <View style={styles.uploadTextCol}>
+              <Text
+                numberOfLines={1}
+                style={[styles.uploadTitle, { color: colors.textPrimary }]}
+              >
+                {uploadedScreenshotName || 'Ürün Fotoğrafı / Ekran Görüntüsü Yükle'}
+              </Text>
+              <Text style={[styles.uploadSub, { color: colors.textMuted }]}>
+                Görsel değiştirilmeden aynen üzerinde gösterilir
+              </Text>
+            </View>
+            {uploadedScreenshotName && (
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  onClearScreenshot();
+                }}
+                hitSlop={10}
+              >
+                <Text style={[styles.clearText, { color: colors.danger }]}>Kaldır</Text>
+              </Pressable>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={() => onPickScreenshot(true)}
+            style={({ pressed }) => [
+              {
+                minHeight: 38,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+          >
+            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+              ✂ Ekran Görüntüsünden Sadece Kıyafeti Kırparak Seç
             </Text>
-            <Text style={[styles.uploadSub, { color: colors.textMuted }]}>
-              Otomatik 1024px optimizasyon & kumaş okuma
-            </Text>
-          </View>
-          {uploadedScreenshotName && (
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation();
-                onClearScreenshot();
-              }}
-              hitSlop={10}
-            >
-              <Text style={[styles.clearText, { color: colors.danger }]}>Kaldır</Text>
-            </Pressable>
-          )}
-        </Pressable>
+          </Pressable>
+        </View>
 
         {/* Category Confirmation & Optional Name (shown when user provided URL or screenshot) */}
         {hasInput && (

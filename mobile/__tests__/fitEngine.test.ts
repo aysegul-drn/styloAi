@@ -1,5 +1,6 @@
 import { INITIAL_PRODUCTS } from '../src/data/products';
 import { getOutfitLookForProduct, getOutfitPoolSize } from '../src/data/outfitCatalog';
+import { parseProductHtmlMetadata } from '../src/services/productLinkExtractor';
 import {
   detectCategoryFromText,
   getAdjustedScore,
@@ -120,5 +121,51 @@ describe('StyloAI Deterministic Fit Engine', () => {
         expect((item.url || '').toLowerCase()).not.toContain('pinterest');
       }
     }
+  });
+
+  it('extracts exact product image and title from marketplace HTML and preserves imageUri untouched', () => {
+    const sampleHtml = `
+      <html>
+        <head>
+          <meta property="og:title" content="Mavi Kadın Yüksek Bel Palazzo Pantolon - Trendyol" />
+          <meta property="og:image" content="https://cdn.dsmcdn.com/ty1200/product/media/images/palazzo-pantolon.jpg" />
+          <meta property="product:price:amount" content="1199" />
+        </head>
+      </html>
+    `;
+    const meta = parseProductHtmlMetadata(
+      sampleHtml,
+      'https://www.trendyol.com/mavi/palazzo-pantolon-p-998877'
+    );
+    expect(meta.imageUrl).toBe(
+      'https://cdn.dsmcdn.com/ty1200/product/media/images/palazzo-pantolon.jpg'
+    );
+    expect(meta.title).toBe('Mavi Kadın Yüksek Bel Palazzo Pantolon');
+    expect(meta.priceText).toBe('1199 TL');
+
+    const resolvedFromLink = resolveProductFromInput(
+      'https://ty.gl/shortlink123',
+      INITIAL_PRODUCTS,
+      undefined,
+      null,
+      '',
+      meta
+    );
+    expect(resolvedFromLink.imageUri).toBe(meta.imageUrl);
+    expect(resolvedFromLink.category).toBe('Alt Giyim');
+    expect(resolvedFromLink.marketplace).toBe('Trendyol');
+
+    // User-uploaded photo takes top priority and is kept verbatim
+    const userUploadUri = 'file:///data/user/0/com.styloai.app/cache/my_garment.jpg';
+    const resolvedFromUpload = resolveProductFromInput(
+      'https://ty.gl/shortlink123',
+      INITIAL_PRODUCTS,
+      userUploadUri,
+      null,
+      '',
+      meta
+    );
+    expect(resolvedFromUpload.screenshotUri).toBe(userUploadUri);
+    expect(resolvedFromUpload.imageUri).toBe(userUploadUri);
   });
 });

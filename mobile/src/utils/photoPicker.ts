@@ -69,7 +69,10 @@ function toResult(
  * PermissionsAndroid, then launches the gallery picker. Shows exact native
  * errors via Alert.alert instead of swallowing them.
  */
-export async function pickImageFromGallery(): Promise<SafeImageResult> {
+export async function pickImageFromGallery(options?: {
+  allowsEditing?: boolean;
+}): Promise<SafeImageResult> {
+  const allowsEditing = Boolean(options?.allowsEditing);
   try {
     if (Platform.OS === 'android') {
       const apiLevel = Number(Platform.Version) || 0;
@@ -128,8 +131,8 @@ export async function pickImageFromGallery(): Promise<SafeImageResult> {
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 0.85,
+      allowsEditing,
+      quality: 0.9,
       exif: false,
       base64: false,
     });

@@ -29,6 +29,15 @@ export interface ComplementItem {
   url?: string;
 }
 
+export interface GarmentPlacement {
+  /** Horizontal offset as percentage of canvas width (-45 to +45) */
+  dxPct: number;
+  /** Vertical offset as percentage of canvas height (-45 to +45) */
+  dyPct: number;
+  /** Scale multiplier (0.45 to 1.85) */
+  scale: number;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -44,6 +53,7 @@ export interface Product {
   recommendedSize: SizeKey;
   sourceUrl?: string;
   screenshotUri?: string;
+  imageUri?: string;
   warnings: string[];
   sizes: Record<SizeKey, SizeDetail>;
   complements: ComplementItem[];

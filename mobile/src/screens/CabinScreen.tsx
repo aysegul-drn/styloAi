@@ -3,17 +3,30 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { BeforeAfterSlider } from '../components/BeforeAfterSlider';
-import { FlagIcon, PlayIcon, ShoppingBagIcon } from '../components/SvgIllustrations';
+import { BeforeAfterSlider, CabinInteractionMode } from '../components/BeforeAfterSlider';
+import {
+  FlagIcon,
+  ImageIcon,
+  PlayIcon,
+  ShoppingBagIcon,
+  VtonStudioFigure,
+} from '../components/SvgIllustrations';
 import { getOutfitLookForProduct } from '../data/outfitCatalog';
 import { ThemeColors } from '../theme/colors';
-import { ComplementItem, Product, QuotaState, SizeKey } from '../types/stylo';
+import {
+  ComplementItem,
+  GarmentPlacement,
+  Product,
+  QuotaState,
+  SizeKey,
+} from '../types/stylo';
 
 interface CabinScreenProps {
   colors: ThemeColors;
@@ -23,6 +36,12 @@ interface CabinScreenProps {
   quota: QuotaState;
   sliderPct: number;
   onChangeSliderPct: (pct: number) => void;
+  placement: GarmentPlacement;
+  onChangePlacement: (next: GarmentPlacement) => void;
+  onResetPlacement: () => void;
+  onAttachProductImage: (productId: string, crop: boolean) => void;
+  onPickUserPhoto: () => void;
+  onDragActiveChange?: (active: boolean) => void;
   vtonQueueMessage: string | null;
   isGeneratingVton: boolean;
   onStartVton: () => void;
@@ -40,6 +59,12 @@ export function CabinScreen({
   quota,
   sliderPct,
   onChangeSliderPct,
+  placement,
+  onChangePlacement,
+  onResetPlacement,
+  onAttachProductImage,
+  onPickUserPhoto,
+  onDragActiveChange,
   vtonQueueMessage,
   isGeneratingVton,
   onStartVton,
@@ -49,13 +74,27 @@ export function CabinScreen({
   userPhotoUri,
 }: CabinScreenProps) {
   const [lookIndex, setLookIndex] = useState(0);
+  const [interactionMode, setInteractionMode] = useState<CabinInteractionMode>('compare');
+  const [fullScreenOpen, setFullScreenOpen] = useState(false);
+
   useEffect(() => {
     setLookIndex(0);
   }, [product.id]);
 
+  const hasExactProductPhoto = Boolean(product.screenshotUri || product.imageUri);
   const activeLook = getOutfitLookForProduct(product, lookIndex);
   const dailyPct = (quota.dailyRemaining / quota.dailyTotal) * 100;
   const monthlyPct = (quota.monthlyRemaining / quota.monthlyTotal) * 100;
+
+  const adjustScale = (delta: number) => {
+    const next = Math.max(0.35, Math.min(2.2, Number((placement.scale + delta).toFixed(2))));
+    onChangePlacement({ ...placement, scale: next });
+  };
+
+  const nudgeY = (deltaPct: number) => {
+    const nextY = Math.max(-46, Math.min(46, placement.dyPct + deltaPct));
+    onChangePlacement({ ...placement, dyPct: nextY });
+  };
 
   const handleOpenMarketplace = async (c: ComplementItem) => {
     const targetUrl =
@@ -131,22 +170,95 @@ export function CabinScreen({
               {product.name} ({selectedSize})
             </Text>
             <Text style={[styles.viewerSubtitle, { color: colors.textMuted }]}>
-              Kaydırıcıyı sürükleyerek karşılaştır
+              {interactionMode === 'align'
+                ? 'Ürünü parmağınla sürükle veya boyutlandır'
+                : 'Kaydırıcıyı sürükleyerek karşılaştır'}
             </Text>
           </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Pressable
+              onPress={() => setFullScreenOpen(true)}
+              style={({ pressed }) => [
+                styles.reportBtn,
+                {
+                  backgroundColor: colors.primarySoft,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.reportBtnText, { color: colors.primaryOnSoft }]}>
+                Tam Ekran
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={onOpenReportAiModal}
+              style={({ pressed }) => [
+                styles.reportBtn,
+                {
+                  backgroundColor: colors.bgSurfaceAlt,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+            >
+              <FlagIcon size={13} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Mode Switcher: Compare vs On-Body Alignment */}
+        <View
+          style={{
+            flexDirection: 'row',
+            gap: 6,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            backgroundColor: colors.bgSurfaceAlt,
+            borderBottomWidth: 1,
+            borderBottomColor: colors.borderSubtle,
+          }}
+        >
           <Pressable
-            onPress={onOpenReportAiModal}
-            style={({ pressed }) => [
-              styles.reportBtn,
-              {
-                backgroundColor: colors.bgSurfaceAlt,
-                opacity: pressed ? 0.8 : 1,
-              },
-            ]}
+            onPress={() => setInteractionMode('compare')}
+            style={{
+              flex: 1,
+              minHeight: 36,
+              borderRadius: 10,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor:
+                interactionMode === 'compare' ? colors.primary : colors.bgSurface,
+            }}
           >
-            <FlagIcon size={13} color={colors.textSecondary} />
-            <Text style={[styles.reportBtnText, { color: colors.textSecondary }]}>
-              İçerik Bildir
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                color: interactionMode === 'compare' ? '#FFFFFF' : colors.textSecondary,
+              }}
+            >
+              ⇆ Önce / Sonra Kıyasla
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setInteractionMode('align')}
+            style={{
+              flex: 1,
+              minHeight: 36,
+              borderRadius: 10,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor:
+                interactionMode === 'align' ? colors.primary : colors.bgSurface,
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 11,
+                fontWeight: '700',
+                color: interactionMode === 'align' ? '#FFFFFF' : colors.textSecondary,
+              }}
+            >
+              ✥ Üzerime Hizala
             </Text>
           </Pressable>
         </View>
@@ -157,8 +269,211 @@ export function CabinScreen({
           sliderPct={sliderPct}
           onChangePct={onChangeSliderPct}
           userPhotoUri={userPhotoUri}
+          mode={interactionMode}
+          placement={placement}
+          onChangePlacement={onChangePlacement}
+          onDragActiveChange={onDragActiveChange}
+          canvasHeight={430}
         />
+
+        {/* Precision On-Body Controls & Exact Product Photo Quick Actions */}
+        <View
+          style={{
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+            gap: 8,
+            borderTopWidth: 1,
+            borderTopColor: colors.borderSubtle,
+            backgroundColor: colors.bgSurface,
+          }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Pressable
+              onPress={() => adjustScale(-0.08)}
+              style={{
+                flex: 1,
+                minHeight: 36,
+                borderRadius: 10,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
+                − Küçült
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => adjustScale(0.08)}
+              style={{
+                flex: 1,
+                minHeight: 36,
+                borderRadius: 10,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
+                + Büyüt
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => nudgeY(-3)}
+              style={{
+                minWidth: 38,
+                minHeight: 36,
+                borderRadius: 10,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>↑</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => nudgeY(3)}
+              style={{
+                minWidth: 38,
+                minHeight: 36,
+                borderRadius: 10,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>↓</Text>
+            </Pressable>
+            <Pressable
+              onPress={onResetPlacement}
+              style={{
+                paddingHorizontal: 10,
+                minHeight: 36,
+                borderRadius: 10,
+                backgroundColor: colors.secondarySoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.secondaryOnSoft }}>
+                ↺ Sıfırla
+              </Text>
+            </Pressable>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              onPress={() => onAttachProductImage(product.id, true)}
+              style={{
+                flex: 1,
+                minHeight: 38,
+                borderRadius: 11,
+                borderWidth: 1,
+                borderColor: colors.primary,
+                backgroundColor: colors.primarySoft,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                paddingHorizontal: 8,
+              }}
+            >
+              <ImageIcon size={14} color={colors.primaryOnSoft} />
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primaryOnSoft }}>
+                {hasExactProductPhoto ? 'Ürünü Kırp / Değiştir' : 'Ürün Görseli Ekle'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={onPickUserPhoto}
+              style={{
+                flex: 1,
+                minHeight: 38,
+                borderRadius: 11,
+                borderWidth: 1,
+                borderColor: colors.borderSubtle,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+                paddingHorizontal: 8,
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
+                {userPhotoUri ? 'Kendi Fotoğrafımı Değiştir' : 'Kendi Fotoğrafımı Yükle'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
       </View>
+
+      {/* Full-Screen Zoom Inspection Modal */}
+      <Modal
+        visible={fullScreenOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setFullScreenOpen(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(10, 15, 12, 0.94)',
+            justifyContent: 'center',
+            alignItems: 'center',
+            padding: 16,
+          }}
+        >
+          <View
+            style={{
+              width: '100%',
+              maxWidth: 380,
+              borderRadius: 24,
+              overflow: 'hidden',
+              backgroundColor: colors.bgSurface,
+              borderWidth: 1,
+              borderColor: colors.borderSubtle,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                borderBottomWidth: 1,
+                borderBottomColor: colors.borderSubtle,
+              }}
+            >
+              <Text
+                numberOfLines={1}
+                style={{ flex: 1, fontSize: 13, fontWeight: '700', color: colors.textPrimary }}
+              >
+                {product.name} ({selectedSize})
+              </Text>
+              <Pressable
+                onPress={() => setFullScreenOpen(false)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  backgroundColor: colors.primary,
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '700' }}>Kapat</Text>
+              </Pressable>
+            </View>
+            <VtonStudioFigure
+              product={product}
+              isAfter
+              colors={colors}
+              width={360}
+              height={500}
+              userPhotoUri={userPhotoUri}
+              placement={placement}
+            />
+          </View>
+        </View>
+      </Modal>
 
       {/* VTON Quota & Queue Action Card */}
       <View

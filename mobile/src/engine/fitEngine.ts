@@ -287,45 +287,67 @@ export function recategorizeProduct(
   };
 }
 
+export interface ExternalProductMeta {
+  imageUrl?: string | null;
+  title?: string | null;
+  priceText?: string | null;
+  resolvedUrl?: string | null;
+}
+
 export function resolveProductFromInput(
   rawUrl: string,
   existingProducts: Product[],
   screenshotUri?: string,
   overrideCategory?: SelectableCategory | null,
-  customTitle?: string
+  customTitle?: string,
+  externalMeta?: ExternalProductMeta | null
 ): Product {
   const trimmed = rawUrl.trim();
-  const normalizedUrl = trimmed ? normalizeProductUrl(trimmed) : '';
+  const effectiveUrl =
+    externalMeta?.resolvedUrl && externalMeta.resolvedUrl.trim().length > 0
+      ? externalMeta.resolvedUrl.trim()
+      : trimmed;
+  const normalizedUrl = effectiveUrl ? normalizeProductUrl(effectiveUrl) : '';
   const lowerUrl = normalizedUrl.toLowerCase();
 
-  // Exact match against already-known products (only when user hasn't forced a different category)
-  if (trimmed && !overrideCategory) {
+  const resolvedImageUri =
+    screenshotUri || externalMeta?.imageUrl || undefined;
+
+  // Exact match against already-known products (only when user hasn't forced a different category or custom image)
+  if (trimmed && !overrideCategory && !resolvedImageUri) {
+    const rawNormalized = normalizeProductUrl(trimmed).toLowerCase();
     const exactMatch = existingProducts.find(
       (p) =>
         p.sourceUrl &&
-        normalizeProductUrl(p.sourceUrl).toLowerCase() === lowerUrl
+        (normalizeProductUrl(p.sourceUrl).toLowerCase() === lowerUrl ||
+          normalizeProductUrl(p.sourceUrl).toLowerCase() === rawNormalized)
     );
     if (exactMatch) {
-      return screenshotUri ? { ...exactMatch, screenshotUri } : exactMatch;
+      return exactMatch;
     }
   }
 
-  const slugText = trimmed ? extractSlugSegment(normalizedUrl) : '';
-  const combinedForDetection = `${customTitle || ''} ${slugText} ${normalizedUrl}`;
+  const slugText = normalizedUrl ? extractSlugSegment(normalizedUrl) : '';
+  const metaTitle = externalMeta?.title?.trim() || '';
+  const combinedForDetection = `${customTitle || ''} ${metaTitle} ${slugText} ${normalizedUrl}`;
   const detectedCategory =
-    overrideCategory || detectCategoryFromText(combinedForDetection) || 'Alt Giyim';
+    overrideCategory || detectCategoryFromText(combinedForDetection) || 'Üst Giyim';
 
   const { shape, template } = categoryToTemplate(detectedCategory);
-  const marketplace = trimmed ? detectMarketplace(normalizedUrl) : 'Ekran Görüntüsü';
+  const marketplace = normalizedUrl
+    ? detectMarketplace(normalizedUrl)
+    : 'Ekran Görüntüsü';
   const title =
     customTitle && customTitle.trim().length > 0
       ? customTitle.trim()
-      : trimmed
+      : metaTitle.length > 2
+      ? metaTitle
+      : normalizedUrl
       ? slugToTitle(normalizedUrl, detectedCategory)
       : `Ekran Görüntüsü · ${detectedCategory}`;
 
   const colorMatch = detectColorFromText(
-    normalizeForMatching(`${customTitle || ''} ${slugText}`)
+    normalizeForMatching(`${customTitle || ''} ${metaTitle} ${slugText}`)
   );
 
   const safeIdBase = title
@@ -345,6 +367,9 @@ export function resolveProductFromInput(
     accentHex: colorMatch ? colorMatch.accentHex : template.accentHex,
     sourceUrl: normalizedUrl || undefined,
     screenshotUri,
-    price: trimmed ? 'Pazaryerinde Güncel' : 'Kullanıcı Yüklemesi',
+    imageUri: resolvedImageUri,
+    price:
+      externalMeta?.priceText ||
+      (normalizedUrl ? 'Pazaryerinde Güncel' : 'Kullanıcı Yüklemesi'),
   };
 }
