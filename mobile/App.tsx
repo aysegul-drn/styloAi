@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -39,6 +40,7 @@ import { OnboardingScreen } from './src/screens/OnboardingScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
 import { ReportScreen } from './src/screens/ReportScreen';
 import { WardrobeScreen } from './src/screens/WardrobeScreen';
+import { generatePhotorealisticVton } from './src/services/aiVtonService';
 import { fetchProductLinkMetadata } from './src/services/productLinkExtractor';
 import { DARK_COLORS, LIGHT_COLORS } from './src/theme/colors';
 import {
@@ -125,6 +127,11 @@ function StyloAppContent() {
   );
   const [userPhotoUri, setUserPhotoUri] = useState<string | null>(null);
   const [apiBaseUrl, setApiBaseUrl] = useState<string>('');
+  const [hfToken, setHfToken] = useState<string>('');
+  const [falApiKey, setFalApiKey] = useState<string>('');
+  const [vtonResults, setVtonResults] = useState<
+    Record<string, { uri: string; provider: string }>
+  >({});
   const [placements, setPlacements] = useState<Record<string, GarmentPlacement>>({});
   const [cabinTouchActive, setCabinTouchActive] = useState<boolean>(false);
 
@@ -194,8 +201,13 @@ function StyloAppContent() {
           if (typeof parsed.kvkkAiConsent === 'boolean')
             setKvkkAiConsent(parsed.kvkkAiConsent);
           if (typeof parsed.apiBaseUrl === 'string') setApiBaseUrl(parsed.apiBaseUrl);
+          if (typeof parsed.hfToken === 'string') setHfToken(parsed.hfToken);
+          if (typeof parsed.falApiKey === 'string') setFalApiKey(parsed.falApiKey);
           if (typeof parsed.userPhotoUri === 'string')
             setUserPhotoUri(parsed.userPhotoUri);
+          if (parsed.vtonResults && typeof parsed.vtonResults === 'object') {
+            setVtonResults(parsed.vtonResults);
+          }
           if (parsed.placements && typeof parsed.placements === 'object') {
             setPlacements(parsed.placements);
           }
@@ -235,7 +247,10 @@ function StyloAppContent() {
         quota,
         kvkkAiConsent,
         apiBaseUrl,
+        hfToken,
+        falApiKey,
         userPhotoUri,
+        vtonResults,
         placements,
         customProducts,
       })
@@ -250,7 +265,10 @@ function StyloAppContent() {
     quota,
     kvkkAiConsent,
     apiBaseUrl,
+    hfToken,
+    falApiKey,
     userPhotoUri,
+    vtonResults,
     placements,
     products,
   ]);
@@ -324,7 +342,12 @@ function StyloAppContent() {
           : p
       )
     );
-    showSnackbar('Ürün görseli güncellendi; üzerinde aynen gösteriliyor.');
+    setVtonResults((prev) => {
+      const copy = { ...prev };
+      delete copy[productId];
+      return copy;
+    });
+    showSnackbar('Ürün görseli güncellendi; AI giydirme için hazır.');
   };
 
   const handlePickUserPhoto = async () => {
@@ -335,6 +358,7 @@ function StyloAppContent() {
       return;
     }
     setUserPhotoUri(res.uri);
+    setVtonResults({});
     showSnackbar('Tam boy fotoğraf özel yerel depolamaya kaydedildi.');
   };
 
@@ -346,6 +370,7 @@ function StyloAppContent() {
       return;
     }
     setUserPhotoUri(res.uri);
+    setVtonResults({});
     showSnackbar('Fotoğraf çekildi ve özel yerel depolamaya kaydedildi.');
   };
 
@@ -461,7 +486,7 @@ function StyloAppContent() {
     });
   };
 
-  const handleStartVton = () => {
+  const handleStartVton = async () => {
     if (isGeneratingVton) return; // Prevent double-tap
     if (!kvkkAiConsent) {
       showSnackbar('VTON için Profil sekmesinden AI açık rızasını açmalısın.');
@@ -471,29 +496,71 @@ function StyloAppContent() {
       showSnackbar('Günlük VTON hakkın doldu. Yarın yeniden yenilenecek.');
       return;
     }
+    if (!userPhotoUri) {
+      Alert.alert(
+        'Tam Boy Fotoğraf Gerekli',
+        'Gerçek yapay zekâ sanal giydirme için önce kendi tam boy fotoğrafınızı yükleyin.',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Fotoğraf Seç', onPress: () => void handlePickUserPhoto() },
+        ]
+      );
+      return;
+    }
+    if (!currentProduct.screenshotUri && !currentProduct.imageUri) {
+      Alert.alert(
+        'Gerçek Ürün Görseli Gerekli',
+        'Bu örnek ürün yalnızca vektör çizim içeriyor. Gerçek yapay zekâ giydirme için ürünün gerçek fotoğrafını seçin veya Keşfet sekmesinden bir ürün linki çözümleyin.',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          {
+            text: 'Ürün Fotoğrafı Seç',
+            onPress: () => void handleAttachProductImage(currentProduct.id, false),
+          },
+        ]
+      );
+      return;
+    }
 
     setIsGeneratingVton(true);
-    setVtonQueueMessage('Kuyrukta (ARQ/VTON) — Sıra bekleniyor...');
+    setVtonQueueMessage('1/3 Yapay zekâ sanal giydirme hazırlanıyor...');
 
-    scheduleTimer(() => {
-      setVtonQueueMessage('İşleniyor — Kıyafet katmanı fotoğrafına uyarlanıyor...');
-    }, 850);
+    try {
+      const result = await generatePhotorealisticVton({
+        userPhotoUri,
+        product: currentProduct,
+        hfToken,
+        falApiKey,
+        onProgress: (status) => setVtonQueueMessage(status),
+      });
 
-    scheduleTimer(() => {
+      setVtonResults((prev) => ({
+        ...prev,
+        [currentProduct.id]: {
+          uri: result.localImageUri,
+          provider: result.providerName,
+        },
+      }));
       setQuota((prev) => {
         const nextDaily = Math.max(0, prev.dailyRemaining - 1);
         const nextMonthly = Math.max(0, prev.monthlyRemaining - 1);
-        showSnackbar(`Sanal giydirme tamamlandı! Kalan günlük hak: ${nextDaily}`);
+        showSnackbar(
+          `✨ Gerçek AI giydirme tamamlandı (${result.providerName})! Kalan hak: ${nextDaily}`
+        );
         return {
           ...prev,
           dailyRemaining: nextDaily,
           monthlyRemaining: nextMonthly,
         };
       });
-      setBaSliderPct(74);
+      setBaSliderPct(88);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      Alert.alert('AI Sanal Giydirme', msg);
+    } finally {
       setIsGeneratingVton(false);
       setVtonQueueMessage(null);
-    }, 1950);
+    }
   };
 
   const handleSaveProfile = (nextProfile: BodyProfile) => {
@@ -814,6 +881,16 @@ function StyloAppContent() {
             onAttachProductImage={handleAttachProductImage}
             onPickUserPhoto={handlePickUserPhoto}
             onDragActiveChange={setCabinTouchActive}
+            aiResultUri={vtonResults[currentProduct.id]?.uri || null}
+            aiProviderName={vtonResults[currentProduct.id]?.provider || null}
+            onClearAiResult={() => {
+              setVtonResults((prev) => {
+                const copy = { ...prev };
+                delete copy[currentProduct.id];
+                return copy;
+              });
+              showSnackbar('Manuel kırpma ve hizalama moduna dönüldü.');
+            }}
             vtonQueueMessage={vtonQueueMessage}
             isGeneratingVton={isGeneratingVton}
             onStartVton={handleStartVton}
@@ -874,10 +951,15 @@ function StyloAppContent() {
             onTakeUserPhoto={handleTakeUserPhoto}
             onClearUserPhoto={() => {
               setUserPhotoUri(null);
+              setVtonResults({});
               showSnackbar('Varsayılan stüdyo modeline dönüldü.');
             }}
             apiBaseUrl={apiBaseUrl}
             onChangeApiBaseUrl={setApiBaseUrl}
+            hfToken={hfToken}
+            onChangeHfToken={setHfToken}
+            falApiKey={falApiKey}
+            onChangeFalApiKey={setFalApiKey}
             onShowSnackbar={showSnackbar}
           />
         )}

@@ -12,6 +12,7 @@ interface BeforeAfterSliderProps {
   sliderPct: number;
   onChangePct: (pct: number) => void;
   userPhotoUri?: string | null;
+  aiResultUri?: string | null;
   mode?: CabinInteractionMode;
   placement?: GarmentPlacement;
   onChangePlacement?: (next: GarmentPlacement) => void;
@@ -42,6 +43,7 @@ export function BeforeAfterSlider({
   sliderPct,
   onChangePct,
   userPhotoUri,
+  aiResultUri,
   mode = 'compare',
   placement = DEFAULT_PLACEMENT,
   onChangePlacement,
@@ -181,6 +183,7 @@ export function BeforeAfterSlider({
           width={boxWidth}
           height={canvasHeight}
           userPhotoUri={userPhotoUri}
+          aiResultUri={isAlignMode ? null : aiResultUri}
           placement={placement}
           showAlignOutline={isAlignMode}
         />
@@ -202,8 +205,10 @@ export function BeforeAfterSlider({
       <View style={styles.watermarkBadge} pointerEvents="none">
         <StarIcon size={12} color="#FFFFFF" />
         <Text style={styles.watermarkText}>
-          {product.screenshotUri || product.imageUri
-            ? 'StyloAI · Gerçek Ürün Görseli'
+          {aiResultUri && !isAlignMode
+            ? 'StyloAI ✨ Gerçek AI Sanal Giydirme'
+            : product.screenshotUri || product.imageUri
+            ? 'StyloAI · Manuel Kırpma & Önizleme'
             : 'StyloAI — Yapay Zekâ ile Oluşturuldu'}
         </Text>
       </View>

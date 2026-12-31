@@ -502,6 +502,7 @@ export function VtonStudioFigure({
   width,
   height,
   userPhotoUri,
+  aiResultUri,
   placement,
   showAlignOutline = false,
 }: {
@@ -511,11 +512,13 @@ export function VtonStudioFigure({
   width: number;
   height: number;
   userPhotoUri?: string | null;
+  aiResultUri?: string | null;
   placement?: GarmentPlacement;
   showAlignOutline?: boolean;
 }) {
   const [photoFailed, setPhotoFailed] = React.useState(false);
   const [productImgFailed, setProductImgFailed] = React.useState(false);
+  const [aiImgFailed, setAiImgFailed] = React.useState(false);
 
   const actualProductImage = product.screenshotUri || product.imageUri;
 
@@ -526,6 +529,10 @@ export function VtonStudioFigure({
   React.useEffect(() => {
     setProductImgFailed(false);
   }, [actualProductImage]);
+
+  React.useEffect(() => {
+    setAiImgFailed(false);
+  }, [aiResultUri]);
 
   const gradTop = isAfter ? colors.vtonAfterTop : colors.vtonBeforeTop;
   const gradBottom = isAfter ? colors.vtonAfterBottom : colors.vtonBeforeBottom;
@@ -717,6 +724,26 @@ export function VtonStudioFigure({
       </View>
     );
   };
+
+  // If we have a real photorealistic AI VTON result image for the After layer, render it directly!
+  if (isAfter && aiResultUri && !aiImgFailed) {
+    return (
+      <View style={[styles.vtonContainer, { width, height, backgroundColor: gradTop }]}>
+        <Image
+          source={{ uri: aiResultUri }}
+          style={styles.userFullPhotoBackdrop}
+          resizeMode="cover"
+          blurRadius={18}
+        />
+        <Image
+          source={{ uri: aiResultUri }}
+          style={styles.userFullPhotoContain}
+          resizeMode="contain"
+          onError={() => setAiImgFailed(true)}
+        />
+      </View>
+    );
+  }
 
   if (userPhotoUri && !photoFailed) {
     return (

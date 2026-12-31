@@ -1,5 +1,6 @@
 import { INITIAL_PRODUCTS } from '../src/data/products';
 import { getOutfitLookForProduct, getOutfitPoolSize } from '../src/data/outfitCatalog';
+import { parseGradioSseCompleteData } from '../src/services/aiVtonService';
 import { parseProductHtmlMetadata } from '../src/services/productLinkExtractor';
 import {
   detectCategoryFromText,
@@ -167,5 +168,35 @@ describe('StyloAI Deterministic Fit Engine', () => {
     );
     expect(resolvedFromUpload.screenshotUri).toBe(userUploadUri);
     expect(resolvedFromUpload.imageUri).toBe(userUploadUri);
+  });
+
+  it('parses Gradio VTON SSE complete and Gallery responses accurately', () => {
+    const leffaSse = [
+      'event: heartbeat',
+      'data: null',
+      'event: complete',
+      'data: [{"path": "/tmp/gradio/abc/out.webp", "url": "https://franciszzj-leffa.hf.space/gradio_api/file=/tmp/gradio/abc/out.webp"}, null, null]',
+    ].join('\n');
+
+    expect(
+      parseGradioSseCompleteData(
+        leffaSse,
+        'https://franciszzj-leffa.hf.space',
+        '/gradio_api'
+      )
+    ).toBe('https://franciszzj-leffa.hf.space/gradio_api/file=/tmp/gradio/abc/out.webp');
+
+    const ootdGallerySse = [
+      'event: complete',
+      'data: [[{"image": {"path": "/tmp/gradio/xyz/res.png"}}]]',
+    ].join('\n');
+
+    expect(
+      parseGradioSseCompleteData(
+        ootdGallerySse,
+        'https://levihsu-ootdiffusion.hf.space',
+        '/gradio_api'
+      )
+    ).toBe('https://levihsu-ootdiffusion.hf.space/gradio_api/file=/tmp/gradio/xyz/res.png');
   });
 });

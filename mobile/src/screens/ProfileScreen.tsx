@@ -22,6 +22,10 @@ interface ProfileScreenProps {
   onClearUserPhoto: () => void;
   apiBaseUrl: string;
   onChangeApiBaseUrl: (url: string) => void;
+  hfToken: string;
+  onChangeHfToken: (token: string) => void;
+  falApiKey: string;
+  onChangeFalApiKey: (key: string) => void;
   onShowSnackbar: (msg: string) => void;
 }
 
@@ -43,6 +47,10 @@ export function ProfileScreen({
   onClearUserPhoto,
   apiBaseUrl,
   onChangeApiBaseUrl,
+  hfToken,
+  onChangeHfToken,
+  falApiKey,
+  onChangeFalApiKey,
   onShowSnackbar,
 }: ProfileScreenProps) {
   const [height, setHeight] = useState(String(profile.height));
@@ -408,6 +416,46 @@ export function ProfileScreen({
           >
             <Text style={[styles.apiTestText, { color: colors.primaryOnSoft }]}>Kontrol</Text>
           </Pressable>
+        </View>
+
+        <View style={{ gap: 6 }}>
+          <Text style={[styles.inputLabel, { color: colors.textSecondary }]}>
+            İsteğe Bağlı Öncelikli AI VTON Anahtarları (Cihazda Gizli Tutulur)
+          </Text>
+          <TextInput
+            value={hfToken}
+            onChangeText={onChangeHfToken}
+            placeholder="Ücretsiz Hugging Face Token (hf_... — GPU kotasını artırır)"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            style={[
+              styles.apiInput,
+              {
+                backgroundColor: colors.bgSurfaceAlt,
+                borderColor: colors.borderSubtle,
+                color: colors.textPrimary,
+              },
+            ]}
+          />
+          <TextInput
+            value={falApiKey}
+            onChangeText={onChangeFalApiKey}
+            placeholder="Opsiyonel fal.ai Anahtarı (FASHN v1.5 ~10 sn profesyonel VTON)"
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            secureTextEntry
+            style={[
+              styles.apiInput,
+              {
+                backgroundColor: colors.bgSurfaceAlt,
+                borderColor: colors.borderSubtle,
+                color: colors.textPrimary,
+              },
+            ]}
+          />
         </View>
       </View>
 

@@ -44,6 +44,9 @@ interface CabinScreenProps {
   onAttachProductImage: (productId: string, crop: boolean) => void;
   onPickUserPhoto: () => void;
   onDragActiveChange?: (active: boolean) => void;
+  aiResultUri?: string | null;
+  aiProviderName?: string | null;
+  onClearAiResult?: () => void;
   vtonQueueMessage: string | null;
   isGeneratingVton: boolean;
   onStartVton: () => void;
@@ -67,6 +70,9 @@ export function CabinScreen({
   onAttachProductImage,
   onPickUserPhoto,
   onDragActiveChange,
+  aiResultUri,
+  aiProviderName,
+  onClearAiResult,
   vtonQueueMessage,
   isGeneratingVton,
   onStartVton,
@@ -299,12 +305,48 @@ export function CabinScreen({
           sliderPct={sliderPct}
           onChangePct={onChangeSliderPct}
           userPhotoUri={userPhotoUri}
+          aiResultUri={aiResultUri}
           mode={interactionMode}
           placement={placement}
           onChangePlacement={onChangePlacement}
           onDragActiveChange={onDragActiveChange}
           canvasHeight={430}
         />
+
+        {/* Active Photorealistic AI Result Banner */}
+        {aiResultUri && interactionMode === 'compare' && (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              backgroundColor: colors.primarySoft,
+              borderTopWidth: 1,
+              borderTopColor: colors.borderSubtle,
+            }}
+          >
+            <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: colors.primaryOnSoft }}>
+              ✨ Gerçek AI Giydirme Aktif ({aiProviderName || 'Diffusion VTON'})
+            </Text>
+            {onClearAiResult && (
+              <Pressable
+                onPress={onClearAiResult}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: colors.bgSurface,
+                }}
+              >
+                <Text style={{ fontSize: 10, fontWeight: '700', color: colors.textSecondary }}>
+                  Manuel Moda Dön
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
 
         {/* Precision On-Body Controls & Exact Product Photo Quick Actions */}
         <View
@@ -586,6 +628,7 @@ export function CabinScreen({
               width={360}
               height={500}
               userPhotoUri={userPhotoUri}
+              aiResultUri={aiResultUri}
               placement={placement}
             />
           </View>
@@ -669,7 +712,11 @@ export function CabinScreen({
           ]}
         >
           <PlayIcon size={15} color="#FFFFFF" />
-          <Text style={styles.vtonCtaText}>Yeni Sanal Giydirme Başlat</Text>
+          <Text style={styles.vtonCtaText}>
+            {isGeneratingVton
+              ? 'Yapay Zekâ Kıyafeti Giydiriyor...'
+              : '✨ Gerçek Yapay Zekâ ile Üzerime Giydir'}
+          </Text>
         </Pressable>
       </View>
 
