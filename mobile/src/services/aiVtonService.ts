@@ -84,34 +84,52 @@ async function uploadFileToGradio(
   hfToken?: string
 ): Promise<GradioFileData> {
   const uploadUrl = `${baseUrl}${apiPrefix}/upload`;
-  const formData = new FormData();
-  formData.append('files', {
-    uri: localUri,
-    name: fileName,
-    type: 'image/jpeg',
-  } as unknown as Blob);
-
   const headers: Record<string, string> = {};
   if (hfToken && hfToken.trim()) {
     headers.Authorization = `Bearer ${hfToken.trim()}`;
   }
 
-  const res = await fetchWithTimeout(
-    uploadUrl,
-    {
-      method: 'POST',
-      headers,
-      body: formData,
-    },
-    35000
-  );
+  let responseText = '';
+  let statusCode = 0;
 
-  if (!res.ok) {
-    const errTxt = await res.text().catch(() => '');
-    throw new Error(`Görsel yükleme hatası (${res.status}): ${errTxt.slice(0, 120)}`);
+  // Prefer native expo-file-system multipart upload on Android/iOS (more reliable than Hermes FormData)
+  try {
+    const uploadRes = await FileSystem.uploadAsync(uploadUrl, localUri, {
+      httpMethod: 'POST',
+      uploadType: FileSystem.FileSystemUploadType.MULTIPART,
+      fieldName: 'files',
+      mimeType: 'image/jpeg',
+      headers,
+    });
+    statusCode = uploadRes.status;
+    responseText = uploadRes.body || '';
+  } catch {
+    // Fallback to standard fetch FormData if uploadAsync is unavailable (e.g. web/test)
+    const formData = new FormData();
+    formData.append('files', {
+      uri: localUri,
+      name: fileName,
+      type: 'image/jpeg',
+    } as unknown as Blob);
+
+    const res = await fetchWithTimeout(
+      uploadUrl,
+      {
+        method: 'POST',
+        headers,
+        body: formData,
+      },
+      35000
+    );
+    statusCode = res.status;
+    responseText = await res.text().catch(() => '');
   }
 
-  const paths = (await res.json()) as string[];
+  if (statusCode < 200 || statusCode >= 300) {
+    throw new Error(`Görsel yükleme hatası (${statusCode})`);
+  }
+
+  const paths = JSON.parse(responseText) as string[];
   if (!Array.isArray(paths) || !paths[0]) {
     throw new Error('Sunucu geçerli dosya yolu döndürmedi.');
   }
@@ -486,13 +504,14 @@ export async function generatePhotorealisticVton(
     }
   }
 
-  const combined = errors.join('\n• ');
-  const isQuotaError = /quota|exceeded|ZeroGPU|busy|queue/i.test(combined);
-  if (isQuotaError && (!req.hfToken || !req.hfToken.trim())) {
+  if (!req.hfToken?.trim()) {
     throw new Error(
-      `Ücretsiz genel GPU sunucularında anlık yoğunluk/kota sınırı oluştu.\n\nÇözüm: Profil sekmesinden ücretsiz bir Hugging Face Token (hf_...) veya fal.ai anahtarı girerek öncelikli GPU kotasıyla sınırsız deneyebilirsiniz.\n\nDetay:\n• ${combined}`
+      'Ücretsiz genel yapay zekâ GPU sunucuları şu an yoğun olduğu için yanıt vermedi.\n\nHemen çalıştırmak için:\n• Profil → Sunucu & Çalışma Modu bölümüne ücretsiz bir Hugging Face Token (hf_...) veya fal.ai anahtarı ekleyin.\n• İsterseniz "Hizala" modundan kırpılmış ürünü fotoğrafınız üzerinde önizleyebilirsiniz.'
     );
   }
 
-  throw new Error(`AI Sanal Giydirme tamamlanamadı:\n• ${combined}`);
+  const summary = errors[0] || 'Sunucu şu an yanıt vermiyor.';
+  throw new Error(
+    `AI sanal giydirme şu an tamamlanamadı (${summary}). Lütfen birkaç dakika sonra tekrar deneyin.`
+  );
 }

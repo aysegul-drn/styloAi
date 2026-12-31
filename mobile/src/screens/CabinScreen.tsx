@@ -348,7 +348,7 @@ export function CabinScreen({
           </View>
         )}
 
-        {/* Precision On-Body Controls & Exact Product Photo Quick Actions */}
+        {/* Clean, Minimal Controls Below Canvas */}
         <View
           style={{
             paddingHorizontal: 12,
@@ -359,147 +359,77 @@ export function CabinScreen({
             backgroundColor: colors.bgSurface,
           }}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Pressable
-              onPress={() => adjustScale(-0.08)}
-              style={{
-                flex: 1,
-                minHeight: 36,
-                borderRadius: 10,
-                backgroundColor: colors.bgSurfaceAlt,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
-                − Küçült
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => adjustScale(0.08)}
-              style={{
-                flex: 1,
-                minHeight: 36,
-                borderRadius: 10,
-                backgroundColor: colors.bgSurfaceAlt,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
-                + Büyüt
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => nudgeY(-3)}
-              style={{
-                minWidth: 38,
-                minHeight: 36,
-                borderRadius: 10,
-                backgroundColor: colors.bgSurfaceAlt,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>↑</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => nudgeY(3)}
-              style={{
-                minWidth: 38,
-                minHeight: 36,
-                borderRadius: 10,
-                backgroundColor: colors.bgSurfaceAlt,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>↓</Text>
-            </Pressable>
-            <Pressable
-              onPress={onResetPlacement}
-              style={{
-                paddingHorizontal: 10,
-                minHeight: 36,
-                borderRadius: 10,
-                backgroundColor: colors.secondarySoft,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.secondaryOnSoft }}>
-                ↺ Sıfırla
-              </Text>
-            </Pressable>
-          </View>
+          {/* Only show compact alignment controls when user explicitly picks Hizala mode */}
+          {interactionMode === 'align' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Pressable
+                onPress={() => adjustScale(-0.08)}
+                style={{
+                  flex: 1,
+                  minHeight: 38,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgSurfaceAlt,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                  − Küçült
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => adjustScale(0.08)}
+                style={{
+                  flex: 1,
+                  minHeight: 38,
+                  borderRadius: 10,
+                  backgroundColor: colors.bgSurfaceAlt,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                  + Büyüt
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={cycleMaskStyle}
+                style={{
+                  paddingHorizontal: 10,
+                  minHeight: 38,
+                  borderRadius: 10,
+                  backgroundColor: colors.primarySoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primaryOnSoft }}>
+                  {(placement.maskStyle ?? 'natural') === 'soft'
+                    ? 'Yumuşak'
+                    : (placement.maskStyle ?? 'natural') === 'full'
+                    ? 'Tam'
+                    : 'Doğal'}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={onResetPlacement}
+                style={{
+                  paddingHorizontal: 10,
+                  minHeight: 38,
+                  borderRadius: 10,
+                  backgroundColor: colors.secondarySoft,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.secondaryOnSoft }}>
+                  ↺ Sıfırla
+                </Text>
+              </Pressable>
+            </View>
+          )}
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Pressable
-              onPress={() => adjustRotation(-3)}
-              style={{
-                flex: 1,
-                minHeight: 34,
-                borderRadius: 10,
-                backgroundColor: colors.bgSurfaceAlt,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
-                ⟲ Sola Eğ
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => adjustRotation(3)}
-              style={{
-                flex: 1,
-                minHeight: 34,
-                borderRadius: 10,
-                backgroundColor: colors.bgSurfaceAlt,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
-                ⟳ Sağa Eğ
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={cycleOpacity}
-              style={{
-                flex: 1,
-                minHeight: 34,
-                borderRadius: 10,
-                backgroundColor: colors.bgSurfaceAlt,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
-                ◐ %{Math.round((placement.opacity ?? 0.96) * 100)}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={cycleMaskStyle}
-              style={{
-                flex: 1,
-                minHeight: 34,
-                borderRadius: 10,
-                backgroundColor: colors.primarySoft,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primaryOnSoft }}>
-                {(placement.maskStyle ?? 'natural') === 'soft'
-                  ? 'Yumuşak'
-                  : (placement.maskStyle ?? 'natural') === 'full'
-                  ? 'Tam'
-                  : 'Doğal'}
-              </Text>
-            </Pressable>
-          </View>
-
+          {/* Clean 2-button photo action row */}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Pressable
               onPress={() => {
@@ -511,11 +441,11 @@ export function CabinScreen({
               }}
               style={{
                 flex: 1,
-                minHeight: 40,
-                borderRadius: 11,
+                minHeight: 42,
+                borderRadius: 12,
                 borderWidth: 1,
-                borderColor: colors.primary,
-                backgroundColor: colors.primary,
+                borderColor: colors.borderSubtle,
+                backgroundColor: colors.bgSurfaceAlt,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -523,9 +453,9 @@ export function CabinScreen({
                 paddingHorizontal: 8,
               }}
             >
-              <ImageIcon size={14} color="#FFFFFF" />
-              <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>
-                {hasExactProductPhoto ? '✂ Sadece Kıyafeti Kırp' : 'Ürün Fotoğrafı Ekle'}
+              <ImageIcon size={14} color={colors.textPrimary} />
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                {hasExactProductPhoto ? 'Kıyafeti Kırp' : 'Ürün Görseli'}
               </Text>
             </Pressable>
 
@@ -533,8 +463,8 @@ export function CabinScreen({
               onPress={onPickUserPhoto}
               style={{
                 flex: 1,
-                minHeight: 40,
-                borderRadius: 11,
+                minHeight: 42,
+                borderRadius: 12,
                 borderWidth: 1,
                 borderColor: colors.borderSubtle,
                 backgroundColor: colors.bgSurfaceAlt,
@@ -543,8 +473,8 @@ export function CabinScreen({
                 paddingHorizontal: 8,
               }}
             >
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
-                {userPhotoUri ? 'Fotoğrafımı Değiştir' : 'Fotoğrafımı Yükle'}
+              <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                {userPhotoUri ? 'Fotoğrafım (Değiştir)' : 'Fotoğrafım (Yükle)'}
               </Text>
             </Pressable>
           </View>
