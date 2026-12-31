@@ -29,13 +29,30 @@ export interface ComplementItem {
   url?: string;
 }
 
+export type GarmentMaskStyle = 'natural' | 'soft' | 'full';
+
 export interface GarmentPlacement {
   /** Horizontal offset as percentage of canvas width (-45 to +45) */
   dxPct: number;
   /** Vertical offset as percentage of canvas height (-45 to +45) */
   dyPct: number;
-  /** Scale multiplier (0.45 to 1.85) */
+  /** Uniform scale multiplier (0.35 to 2.2) */
   scale: number;
+  /** Optional independent horizontal stretch multiplier (0.65 to 1.45) */
+  scaleX?: number;
+  /** Optional independent vertical stretch multiplier (0.65 to 1.45) */
+  scaleY?: number;
+  /** Rotation in degrees (-25 to +25) to match body/shoulder angle */
+  rotateDeg?: number;
+  /** Blend opacity (0.45 to 1.0) */
+  opacity?: number;
+  /** Visual edge framing for natural fit */
+  maskStyle?: GarmentMaskStyle;
+  /** Non-destructive garment crop percentages (0 to 42) */
+  cropTopPct?: number;
+  cropBottomPct?: number;
+  cropLeftPct?: number;
+  cropRightPct?: number;
 }
 
 export interface Product {

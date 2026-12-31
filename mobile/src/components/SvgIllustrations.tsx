@@ -533,14 +533,51 @@ export function VtonStudioFigure({
   const dxPct = placement?.dxPct ?? 0;
   const dyPct = placement?.dyPct ?? 0;
   const scale = placement?.scale ?? 1;
+  const scaleX = placement?.scaleX ?? 1;
+  const scaleY = placement?.scaleY ?? 1;
+  const rotateDeg = placement?.rotateDeg ?? 0;
+  const opacity = placement?.opacity ?? 0.96;
+  const maskStyle = placement?.maskStyle ?? 'natural';
+
+  const cropTop = Math.max(0, Math.min(44, placement?.cropTopPct ?? 0));
+  const cropBottom = Math.max(0, Math.min(44, placement?.cropBottomPct ?? 0));
+  const cropLeft = Math.max(0, Math.min(44, placement?.cropLeftPct ?? 0));
+  const cropRight = Math.max(0, Math.min(44, placement?.cropRightPct ?? 0));
+
+  const visibleWPct = Math.max(12, 100 - cropLeft - cropRight);
+  const visibleHPct = Math.max(12, 100 - cropTop - cropBottom);
 
   const zone = getDefaultAnatomicalZone(product.shape);
-  const overlayWidth = width * (zone.widthPct / 100) * scale;
-  const overlayHeight = height * (zone.heightPct / 100) * scale;
+  const overlayWidth = width * (zone.widthPct / 100) * scale * scaleX;
+  const overlayHeight = height * (zone.heightPct / 100) * scale * scaleY;
   const centerX = width * (0.5 + dxPct / 100);
   const centerY = height * ((zone.topPct + zone.heightPct / 2) / 100 + dyPct / 100);
   const overlayLeft = centerX - overlayWidth / 2;
   const overlayTop = centerY - overlayHeight / 2;
+
+  const maskRadii =
+    maskStyle === 'full'
+      ? { borderRadius: 4 }
+      : maskStyle === 'soft'
+      ? {
+          borderTopLeftRadius: overlayWidth * 0.34,
+          borderTopRightRadius: overlayWidth * 0.34,
+          borderBottomLeftRadius: overlayWidth * 0.22,
+          borderBottomRightRadius: overlayWidth * 0.22,
+        }
+      : product.shape === 'jeans'
+      ? {
+          borderTopLeftRadius: 12,
+          borderTopRightRadius: 12,
+          borderBottomLeftRadius: 10,
+          borderBottomRightRadius: 10,
+        }
+      : {
+          borderTopLeftRadius: overlayWidth * 0.22,
+          borderTopRightRadius: overlayWidth * 0.22,
+          borderBottomLeftRadius: 14,
+          borderBottomRightRadius: 14,
+        };
 
   const renderVectorGarmentInZone = () => {
     if (product.shape === 'dress') {
@@ -618,6 +655,11 @@ export function VtonStudioFigure({
     if (!isAfter) return null;
     const hasRealProductImg = Boolean(actualProductImage && !productImgFailed);
 
+    const innerImgWidthPct = (100 / visibleWPct) * 100;
+    const innerImgHeightPct = (100 / visibleHPct) * 100;
+    const innerImgLeftPct = -(cropLeft / visibleWPct) * 100;
+    const innerImgTopPct = -(cropTop / visibleHPct) * 100;
+
     return (
       <View
         pointerEvents="none"
@@ -628,6 +670,13 @@ export function VtonStudioFigure({
             top: overlayTop,
             width: overlayWidth,
             height: overlayHeight,
+            opacity,
+            transform: [{ rotate: `${rotateDeg}deg` }],
+            shadowColor: '#000000',
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: 0.22,
+            shadowRadius: 10,
+            elevation: 5,
           },
           showAlignOutline && {
             borderWidth: 1.5,
@@ -639,12 +688,29 @@ export function VtonStudioFigure({
         ]}
       >
         {hasRealProductImg ? (
-          <Image
-            source={{ uri: actualProductImage! }}
-            style={styles.exactProductOverlayImage}
-            resizeMode="contain"
-            onError={() => setProductImgFailed(true)}
-          />
+          <View
+            style={[
+              {
+                width: '100%',
+                height: '100%',
+                overflow: 'hidden',
+              },
+              maskRadii,
+            ]}
+          >
+            <Image
+              source={{ uri: actualProductImage! }}
+              style={{
+                position: 'absolute',
+                width: `${innerImgWidthPct}%`,
+                height: `${innerImgHeightPct}%`,
+                left: `${innerImgLeftPct}%`,
+                top: `${innerImgTopPct}%`,
+              }}
+              resizeMode="contain"
+              onError={() => setProductImgFailed(true)}
+            />
+          </View>
         ) : (
           renderVectorGarmentInZone()
         )}

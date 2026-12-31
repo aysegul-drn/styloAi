@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { BeforeAfterSlider, CabinInteractionMode } from '../components/BeforeAfterSlider';
+import { GarmentCropModal } from '../components/GarmentCropModal';
 import {
   FlagIcon,
   ImageIcon,
@@ -22,6 +23,7 @@ import { getOutfitLookForProduct } from '../data/outfitCatalog';
 import { ThemeColors } from '../theme/colors';
 import {
   ComplementItem,
+  GarmentMaskStyle,
   GarmentPlacement,
   Product,
   QuotaState,
@@ -76,6 +78,7 @@ export function CabinScreen({
   const [lookIndex, setLookIndex] = useState(0);
   const [interactionMode, setInteractionMode] = useState<CabinInteractionMode>('compare');
   const [fullScreenOpen, setFullScreenOpen] = useState(false);
+  const [cropModalOpen, setCropModalOpen] = useState(false);
 
   useEffect(() => {
     setLookIndex(0);
@@ -91,9 +94,36 @@ export function CabinScreen({
     onChangePlacement({ ...placement, scale: next });
   };
 
+  const adjustRotation = (deltaDeg: number) => {
+    const current = placement.rotateDeg ?? 0;
+    const next = Math.max(-25, Math.min(25, current + deltaDeg));
+    onChangePlacement({ ...placement, rotateDeg: next });
+  };
+
+  const cycleMaskStyle = () => {
+    const order: GarmentMaskStyle[] = ['natural', 'soft', 'full'];
+    const current = placement.maskStyle ?? 'natural';
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    onChangePlacement({ ...placement, maskStyle: next });
+    const labels: Record<GarmentMaskStyle, string> = {
+      natural: 'Doğal Silüet',
+      soft: 'Yumuşak Kenar',
+      full: 'Tam Görsel',
+    };
+    onShowSnackbar(`Görünüm: ${labels[next]}`);
+  };
+
   const nudgeY = (deltaPct: number) => {
     const nextY = Math.max(-46, Math.min(46, placement.dyPct + deltaPct));
     onChangePlacement({ ...placement, dyPct: nextY });
+  };
+
+  const cycleOpacity = () => {
+    const steps = [1.0, 0.9, 0.8];
+    const current = placement.opacity ?? 0.96;
+    const next = current > 0.95 ? steps[1] : current > 0.85 ? steps[2] : steps[0];
+    onChangePlacement({ ...placement, opacity: next });
+    onShowSnackbar(`Harmanlama: %${Math.round(next * 100)}`);
   };
 
   const handleOpenMarketplace = async (c: ComplementItem) => {
@@ -361,16 +391,89 @@ export function CabinScreen({
             </Pressable>
           </View>
 
-          <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Pressable
-              onPress={() => onAttachProductImage(product.id, true)}
+              onPress={() => adjustRotation(-3)}
               style={{
                 flex: 1,
-                minHeight: 38,
+                minHeight: 34,
+                borderRadius: 10,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
+                ⟲ Sola Eğ
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => adjustRotation(3)}
+              style={{
+                flex: 1,
+                minHeight: 34,
+                borderRadius: 10,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
+                ⟳ Sağa Eğ
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={cycleOpacity}
+              style={{
+                flex: 1,
+                minHeight: 34,
+                borderRadius: 10,
+                backgroundColor: colors.bgSurfaceAlt,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
+                ◐ %{Math.round((placement.opacity ?? 0.96) * 100)}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={cycleMaskStyle}
+              style={{
+                flex: 1,
+                minHeight: 34,
+                borderRadius: 10,
+                backgroundColor: colors.primarySoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primaryOnSoft }}>
+                {(placement.maskStyle ?? 'natural') === 'soft'
+                  ? 'Yumuşak'
+                  : (placement.maskStyle ?? 'natural') === 'full'
+                  ? 'Tam'
+                  : 'Doğal'}
+              </Text>
+            </Pressable>
+          </View>
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              onPress={() => {
+                if (!hasExactProductPhoto) {
+                  onAttachProductImage(product.id, false);
+                  return;
+                }
+                setCropModalOpen(true);
+              }}
+              style={{
+                flex: 1,
+                minHeight: 40,
                 borderRadius: 11,
                 borderWidth: 1,
                 borderColor: colors.primary,
-                backgroundColor: colors.primarySoft,
+                backgroundColor: colors.primary,
                 flexDirection: 'row',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -378,9 +481,9 @@ export function CabinScreen({
                 paddingHorizontal: 8,
               }}
             >
-              <ImageIcon size={14} color={colors.primaryOnSoft} />
-              <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primaryOnSoft }}>
-                {hasExactProductPhoto ? 'Ürünü Kırp / Değiştir' : 'Ürün Görseli Ekle'}
+              <ImageIcon size={14} color="#FFFFFF" />
+              <Text style={{ fontSize: 11, fontWeight: '700', color: '#FFFFFF' }}>
+                {hasExactProductPhoto ? '✂ Sadece Kıyafeti Kırp' : 'Ürün Fotoğrafı Ekle'}
               </Text>
             </Pressable>
 
@@ -388,7 +491,7 @@ export function CabinScreen({
               onPress={onPickUserPhoto}
               style={{
                 flex: 1,
-                minHeight: 38,
+                minHeight: 40,
                 borderRadius: 11,
                 borderWidth: 1,
                 borderColor: colors.borderSubtle,
@@ -399,12 +502,26 @@ export function CabinScreen({
               }}
             >
               <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textPrimary }}>
-                {userPhotoUri ? 'Kendi Fotoğrafımı Değiştir' : 'Kendi Fotoğrafımı Yükle'}
+                {userPhotoUri ? 'Fotoğrafımı Değiştir' : 'Fotoğrafımı Yükle'}
               </Text>
             </Pressable>
           </View>
         </View>
       </View>
+
+      {/* In-App Garment Crop Modal */}
+      <GarmentCropModal
+        visible={cropModalOpen}
+        colors={colors}
+        product={product}
+        placement={placement}
+        onSave={(crop) => {
+          onChangePlacement({ ...placement, ...crop });
+          setInteractionMode('align');
+          onShowSnackbar('Kıyafet kırpıldı! Parmağınla tam üzerine hizalayabilirsin.');
+        }}
+        onClose={() => setCropModalOpen(false)}
+      />
 
       {/* Full-Screen Zoom Inspection Modal */}
       <Modal
