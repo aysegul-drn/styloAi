@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -65,8 +66,16 @@ export function CabinScreen({
     try {
       await Linking.openURL(targetUrl);
       onShowSnackbar(`${c.store} pazaryerinde açılıyor...`);
-    } catch {
-      onShowSnackbar(`${c.store} bağlantısı açılamadı. Tarayıcı ayarlarını kontrol edin.`);
+    } catch (error) {
+      const detail =
+        error instanceof Error && error.message
+          ? error.message
+          : JSON.stringify(error);
+      Alert.alert(
+        'Bağlantı Açılamadı',
+        `${targetUrl}\n\nHata: ${detail}`
+      );
+      onShowSnackbar(`${c.store} bağlantısı açılamadı.`);
     }
   };
 

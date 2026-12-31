@@ -55,7 +55,8 @@
         "expo-image-picker",
         {
           "photosPermission": "StyloAI ürün ekran görüntüsü ve sanal giydirme fotoğrafı seçebilmek için galeri iznine ihtiyaç duyar.",
-          "cameraPermission": "StyloAI tam boy fotoğraf çekebilmek için kamera iznine ihtiyaç duyar."
+          "cameraPermission": "StyloAI tam boy fotoğraf çekebilmek için kamera iznine ihtiyaç duyar.",
+          "microphonePermission": false
         }
       ]
     ]

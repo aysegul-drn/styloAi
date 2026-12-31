@@ -27,6 +27,11 @@ module.exports = function withAndroidShareAndLan(config) {
         const entry = {
           action: [{ $: { 'android:name': actionName } }],
         };
+        if (options.categories && options.categories.length > 0) {
+          entry.category = options.categories.map((cat) => ({
+            $: { 'android:name': cat },
+          }));
+        }
         if (options.mimeType || options.scheme) {
           const dataAttrs = {};
           if (options.mimeType) dataAttrs['android:mimeType'] = options.mimeType;
@@ -40,8 +45,14 @@ module.exports = function withAndroidShareAndLan(config) {
     ensureQueryIntent('android.media.action.IMAGE_CAPTURE');
     ensureQueryIntent('android.intent.action.GET_CONTENT', { mimeType: 'image/*' });
     ensureQueryIntent('android.intent.action.PICK', { mimeType: 'image/*' });
-    ensureQueryIntent('android.intent.action.VIEW', { scheme: 'https' });
-    ensureQueryIntent('android.intent.action.VIEW', { scheme: 'http' });
+    ensureQueryIntent('android.intent.action.VIEW', {
+      scheme: 'https',
+      categories: ['android.intent.category.DEFAULT', 'android.intent.category.BROWSABLE'],
+    });
+    ensureQueryIntent('android.intent.action.VIEW', {
+      scheme: 'http',
+      categories: ['android.intent.category.DEFAULT', 'android.intent.category.BROWSABLE'],
+    });
     manifest.queries[0] = queriesObj;
 
     // Cap READ_EXTERNAL_STORAGE to API 32 so Android 13+ uses READ_MEDIA_IMAGES / Photo Picker cleanly
